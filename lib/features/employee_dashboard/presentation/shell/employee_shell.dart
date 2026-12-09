@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:unity/app/router/route_names.dart';
 import 'package:unity/core/responsive/responsive.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/employee_dashboard/presentation/providers/employee_dashboard_provider.dart';
@@ -13,10 +15,12 @@ import 'employee_top_bar.dart';
 /// - Small Desktop (900px - 1199px): Compact Sidebar + TopBar.
 /// - Windows Desktop (>= 1200px): Persistent Collapsible Sidebar + Desktop Header.
 class EmployeeShell extends ConsumerStatefulWidget {
+  final String currentPath;
   final Widget child;
 
   const EmployeeShell({
     super.key,
+    this.currentPath = RouteNames.employeeDashboard,
     required this.child,
   });
 
@@ -62,9 +66,13 @@ class _EmployeeShellState extends ConsumerState<EmployeeShell> {
           final bottomBarIndex = activeTab <= 3 ? activeTab : 0;
 
           return Scaffold(
-            appBar: const EmployeeTopBar(showDrawerButton: true),
-            drawer: const Drawer(
+            appBar: EmployeeTopBar(
+              currentPath: widget.currentPath,
+              showDrawerButton: true,
+            ),
+            drawer: Drawer(
               child: EmployeeSidebar(
+                currentPath: widget.currentPath,
                 isCollapsed: false,
                 isDrawer: true,
               ),
@@ -74,6 +82,9 @@ class _EmployeeShellState extends ConsumerState<EmployeeShell> {
               selectedIndex: bottomBarIndex,
               onDestinationSelected: (index) {
                 ref.read(employeeSelectedTabProvider.notifier).state = index;
+                if (widget.currentPath != RouteNames.employeeDashboard) {
+                  GoRouter.of(context).go(RouteNames.employeeDashboard);
+                }
               },
               backgroundColor: isDark ? const Color(0xFF152235) : Colors.white,
               indicatorColor: const Color(0xFF0F766E).withValues(alpha: 0.18),
@@ -124,13 +135,15 @@ class _EmployeeShellState extends ConsumerState<EmployeeShell> {
           return Scaffold(
             body: Row(
               children: [
-                const EmployeeSidebar(
+                EmployeeSidebar(
+                  currentPath: widget.currentPath,
                   isCollapsed: true,
                 ),
                 Expanded(
                   child: Column(
                     children: [
-                      const EmployeeTopBar(
+                      EmployeeTopBar(
+                        currentPath: widget.currentPath,
                         showDrawerButton: false,
                       ),
                       Expanded(
@@ -151,13 +164,15 @@ class _EmployeeShellState extends ConsumerState<EmployeeShell> {
           body: Row(
             children: [
               EmployeeSidebar(
+                currentPath: widget.currentPath,
                 isCollapsed: effectiveCollapsed,
                 onToggleCollapse: _toggleCollapse,
               ),
               Expanded(
                 child: Column(
                   children: [
-                    const EmployeeTopBar(
+                    EmployeeTopBar(
+                      currentPath: widget.currentPath,
                       showDrawerButton: false,
                     ),
                     Expanded(

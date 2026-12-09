@@ -25,12 +25,14 @@ class EmployeeNavItem {
 /// Modern Enterprise Sidebar for the Employee Workspace.
 /// Supports full-width drawer on mobile, collapsed rail on tablet, and persistent collapsible mode on desktop.
 class EmployeeSidebar extends ConsumerWidget {
+  final String currentPath;
   final bool isCollapsed;
   final bool isDrawer;
   final VoidCallback? onToggleCollapse;
 
   const EmployeeSidebar({
     super.key,
+    this.currentPath = RouteNames.employeeDashboard,
     this.isCollapsed = false,
     this.isDrawer = false,
     this.onToggleCollapse,
@@ -192,7 +194,8 @@ class EmployeeSidebar extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
                 children: destinations.map((item) {
-                  final isSelected = activeTab == item.index;
+                  final isOnDashboard = currentPath == RouteNames.employeeDashboard;
+                  final isSelected = isOnDashboard && activeTab == item.index;
 
                   int badgeCount = 0;
                   if (item.index == 1) badgeCount = metrics.assignedStagesCount;
@@ -237,7 +240,9 @@ class EmployeeSidebar extends ConsumerWidget {
                         onTap: () {
                           final router = GoRouter.of(context);
                           if (isDrawer) Navigator.of(context).pop();
-                          router.push(RouteNames.profile);
+                          if (!currentPath.startsWith(RouteNames.profile)) {
+                            router.go(RouteNames.profile);
+                          }
                         },
                         borderRadius: BorderRadius.circular(8),
                         child: Center(
@@ -319,7 +324,9 @@ class EmployeeSidebar extends ConsumerWidget {
                           onPressed: () {
                             final router = GoRouter.of(context);
                             if (isDrawer) Navigator.of(context).pop();
-                            router.push(RouteNames.profile);
+                            if (!currentPath.startsWith(RouteNames.profile)) {
+                              router.go(RouteNames.profile);
+                            }
                           },
                         ),
                       ],
@@ -346,9 +353,13 @@ class EmployeeSidebar extends ConsumerWidget {
 
     final content = InkWell(
       onTap: () {
+        final router = GoRouter.of(context);
         ref.read(employeeSelectedTabProvider.notifier).state = item.index;
         if (isDrawer) {
           Navigator.of(context).pop();
+        }
+        if (currentPath != RouteNames.employeeDashboard) {
+          router.go(RouteNames.employeeDashboard);
         }
       },
       borderRadius: BorderRadius.circular(8),

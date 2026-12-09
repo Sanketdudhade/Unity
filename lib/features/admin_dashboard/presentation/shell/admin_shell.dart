@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:unity/core/responsive/responsive.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
+import 'package:unity/features/employee_dashboard/presentation/shell/employee_shell.dart';
 import 'admin_sidebar.dart';
 import 'admin_top_bar.dart';
 
@@ -38,9 +39,12 @@ class _AdminShellState extends ConsumerState<AdminShell> {
   Widget build(BuildContext context) {
     final user = ref.watch(authStateProvider).user;
 
-    // Safety fallback: If non-admin user lands here, render child directly
+    // Safety fallback: Non-admin users get the Employee shell instead of bare child
     if (user != null && !user.role.isAdmin) {
-      return widget.child;
+      return EmployeeShell(
+        currentPath: widget.currentPath,
+        child: widget.child,
+      );
     }
 
     return LayoutBuilder(

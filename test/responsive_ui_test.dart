@@ -3,22 +3,39 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:go_router/go_router.dart';
+import 'package:unity/app/router/route_names.dart';
 import 'package:unity/app/theme/app_theme.dart';
+import 'package:unity/core/constants/app_enums.dart';
 import 'package:unity/core/firebase/firebase_providers.dart';
 import 'package:unity/core/responsive/responsive.dart';
+import 'package:unity/features/auth/data/models/app_user_model.dart';
 import 'package:unity/features/auth/data/repositories/auth_repository.dart';
+import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/auth/presentation/screens/login_screen.dart';
 import 'package:unity/features/auth/presentation/screens/splash_screen.dart';
+import 'package:unity/features/employee_dashboard/presentation/providers/employee_dashboard_provider.dart';
+import 'package:unity/features/employee_dashboard/presentation/shell/employee_shell.dart';
+import 'package:unity/features/employee_dashboard/presentation/shell/employee_sidebar.dart';
 import 'package:unity/features/employee_dashboard/presentation/shell/employee_top_bar.dart';
 import 'package:unity/features/processes/presentation/widgets/unity_process_flow_chart_widget.dart';
 import 'package:unity/features/production/data/models/order_process_model.dart';
 import 'package:unity/features/production/data/models/production_order_model.dart';
 import 'package:unity/features/production/presentation/widgets/process_stage_actions_dialog.dart';
+import 'package:unity/features/profile/presentation/screens/profile_screen.dart';
 import 'package:unity/features/reports/presentation/widgets/csv_export_modal.dart';
 import 'package:unity/features/tasks/data/models/process_task_model.dart';
 import 'package:unity/features/tasks/presentation/widgets/process_task_card.dart';
 
 class MockAuthRepo extends Mock implements AuthRepository {}
+
+class _FakeEmployeeAuthNotifier extends AuthNotifier {
+  final AuthState _state;
+  _FakeEmployeeAuthNotifier(this._state);
+
+  @override
+  AuthState build() => _state;
+}
 
 void main() {
   group('Centralized Responsive Breakpoints & Utilities Unit Tests', () {
@@ -397,5 +414,77 @@ void main() {
         }
       });
     }
+  });
+
+  group('Employee Profile Shell & Navigation Tests', () {
+    testWidgets('Employee on /profile displays EmployeeSidebar, hides User ID, and returns to dashboard', (tester) async {
+      const desktopSize = Size(1280, 800);
+      tester.view.physicalSize = desktopSize;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final employeeUser = AppUserModel(
+        uid: 'emp_test_uid_1',
+        fullName: 'Aniket Bankar',
+        email: 'aniket@unity.com',
+        role: UserRole.employee,
+        organizationId: 'org_unity_001',
+        isActive: true,
+        createdAt: DateTime(2026, 11, 3, 14, 33, 56),
+        updatedAt: DateTime(2026, 11, 3, 14, 33, 56),
+      );
+
+      final router = GoRouter(
+        initialLocation: RouteNames.profile,
+        routes: [
+          GoRoute(
+            path: RouteNames.employeeDashboard,
+            builder: (_, _) => const Scaffold(body: Center(child: Text('DASHBOARD_HOME'))),
+          ),
+          ShellRoute(
+            builder: (context, state, child) => EmployeeShell(
+              currentPath: state.matchedLocation,
+              child: child,
+            ),
+            routes: [
+              GoRoute(
+                path: RouteNames.profile,
+                builder: (_, _) => const ProfileScreen(),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authStateProvider.overrideWith(
+              () => _FakeEmployeeAuthNotifier(AuthState.authenticated(employeeUser)),
+            ),
+            employeeSummaryMetricsProvider.overrideWithValue(const EmployeeSummaryMetrics.zero()),
+          ],
+          child: MaterialApp.router(
+            theme: AppTheme.lightTheme,
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(EmployeeSidebar), findsOneWidget);
+      expect(find.text('User ID'), findsNothing);
+      expect(find.text('emp_test_uid_1'), findsNothing);
+      expect(find.text('Return to Dashboard'), findsOneWidget);
+
+      await tester.tap(find.text('Terminal Overview'));
+      await tester.pumpAndSettle();
+      expect(find.text('DASHBOARD_HOME'), findsOneWidget);
+    });
   });
 }

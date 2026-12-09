@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:unity/app/router/route_names.dart';
 import 'package:unity/app/theme/admin_theme_extension.dart';
 import 'package:unity/core/widgets/loading_widget.dart';
 import 'package:unity/core/widgets/responsive_layout.dart';
@@ -29,18 +31,23 @@ class ProfileScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: !isRoleAdmin
-          ? AppBar(title: const Text('My Profile'))
-          : null,
       body: SafeArea(
         child: Column(
           children: [
-            if (isRoleAdmin)
-              AdminPageHeader(
-                title: 'User Profile & Security',
-                subtitle: 'Manage administrative credentials, organization tenancy, and active session',
-                icon: Icons.manage_accounts_rounded,
+            AdminPageHeader(
+              title: isRoleAdmin ? 'User Profile & Security' : 'My Profile & Security',
+              subtitle: isRoleAdmin
+                  ? 'Manage administrative credentials, organization tenancy, and active session'
+                  : 'View your worker credentials, organization tenancy, and active session',
+              icon: Icons.manage_accounts_rounded,
+              trailing: OutlinedButton.icon(
+                onPressed: () => context.go(
+                  isRoleAdmin ? RouteNames.adminDashboard : RouteNames.employeeDashboard,
+                ),
+                icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                label: const Text('Return to Dashboard'),
               ),
+            ),
             Expanded(
               child: ResponsiveContainer(
                 scrollable: true,
@@ -125,12 +132,6 @@ class ProfileScreen extends ConsumerWidget {
                         ),
                         child: Column(
                           children: [
-                            _InfoRow(
-                              label: 'User ID',
-                              value: user.uid,
-                              isMonospace: true,
-                            ),
-                            Divider(height: 1, color: theme.colorScheme.outline),
                             _InfoRow(
                               label: 'Organization ID',
                               value: user.organizationId,

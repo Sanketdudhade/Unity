@@ -20,7 +20,7 @@ void main() {
     when(() => mockRepository.authStateChanges)
         .thenAnswer((_) => controller.stream.cast());
 
-    addTearDown(controller.close);
+    addTearDown(controller.close); 
 
     await tester.pumpWidget(
       ProviderScope(

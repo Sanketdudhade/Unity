@@ -17,6 +17,7 @@ import 'package:unity/features/products/presentation/screens/product_list_screen
 import 'package:unity/features/profile/presentation/screens/profile_screen.dart';
 import 'package:unity/features/reports/presentation/screens/reports_screen.dart';
 import 'package:unity/features/admin_dashboard/presentation/shell/admin_shell.dart';
+import 'package:unity/features/employee_dashboard/presentation/shell/employee_shell.dart';
 import 'package:unity/features/billing/presentation/screens/billing_dashboard_screen.dart';
 import 'package:unity/features/billing/presentation/screens/invoice_create_edit_screen.dart';
 import 'package:unity/features/billing/presentation/screens/invoice_details_screen.dart';
@@ -117,9 +118,20 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       ShellRoute(
         builder: (context, state, child) {
-          return AdminShell(
-            currentPath: state.matchedLocation,
-            child: child,
+          return Consumer(
+            builder: (context, ref, _) {
+              final user = ref.watch(authStateProvider).user;
+              if (user != null && !user.role.isAdmin) {
+                return EmployeeShell(
+                  currentPath: state.matchedLocation,
+                  child: child,
+                );
+              }
+              return AdminShell(
+                currentPath: state.matchedLocation,
+                child: child,
+              );
+            },
           );
         },
         routes: [

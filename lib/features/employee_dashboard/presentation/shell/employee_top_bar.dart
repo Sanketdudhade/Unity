@@ -10,10 +10,12 @@ import 'package:unity/features/employee_dashboard/presentation/providers/employe
 /// Modern Enterprise Top Bar for the Employee Terminal.
 /// Fully responsive on Android smartphones, tablets, and Windows desktop.
 class EmployeeTopBar extends ConsumerWidget implements PreferredSizeWidget {
+  final String currentPath;
   final bool showDrawerButton;
 
   const EmployeeTopBar({
     super.key,
+    this.currentPath = RouteNames.employeeDashboard,
     this.showDrawerButton = false,
   });
 
@@ -45,6 +47,11 @@ class EmployeeTopBar extends ConsumerWidget implements PreferredSizeWidget {
     final user = ref.watch(authStateProvider).user;
     final themeMode = ref.watch(themeModeProvider);
     final activeTab = ref.watch(employeeSelectedTabProvider);
+    final isProfileRoute = currentPath.startsWith(RouteNames.profile);
+    final headerTitle = isProfileRoute ? 'My Profile' : _getTabTitle(activeTab);
+    final headerSubtitle = isProfileRoute
+        ? 'Worker Profile • Credentials & Session'
+        : 'Shop-Floor Operations • Station Worker Workspace';
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isCompact = screenWidth < 600;
 
@@ -87,7 +94,7 @@ class EmployeeTopBar extends ConsumerWidget implements PreferredSizeWidget {
                         children: [
                           Flexible(
                             child: Text(
-                              _getTabTitle(activeTab),
+                              headerTitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -136,7 +143,7 @@ class EmployeeTopBar extends ConsumerWidget implements PreferredSizeWidget {
                       ),
                       if (!isCompact)
                         Text(
-                          'Shop-Floor Operations • Station Worker Workspace',
+                          headerSubtitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -253,7 +260,7 @@ class EmployeeTopBar extends ConsumerWidget implements PreferredSizeWidget {
                 // 5. Worker Profile Avatar
                 InkWell(
                   borderRadius: BorderRadius.circular(20),
-                  onTap: () => context.push(RouteNames.profile),
+                  onTap: isProfileRoute ? null : () => context.go(RouteNames.profile),
                   child: Padding(
                     padding: const EdgeInsets.all(4),
                     child: CircleAvatar(
