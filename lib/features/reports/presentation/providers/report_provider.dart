@@ -3,6 +3,7 @@ import 'package:unity/features/employees/presentation/providers/employee_provide
 import 'package:unity/features/inventory/presentation/providers/inventory_providers.dart';
 import 'package:unity/features/process_queries/presentation/providers/query_providers.dart';
 import 'package:unity/features/production/presentation/providers/production_providers.dart';
+import 'package:unity/features/reports/data/employee_efficiency_calculator.dart';
 
 /// Executive KPI summary model for live manufacturing operations dashboard.
 class ExecutiveKpiSummary {
@@ -40,5 +41,21 @@ final executiveKpiProvider = Provider<ExecutiveKpiSummary>((ref) {
     activeOrders: orders.where((o) => o.isInProduction).length,
     completedOrders: orders.where((o) => o.isCompleted).length,
     openQueries: queries.where((q) => !q.isResolved).length,
+  );
+});
+
+/// Evaluates employee working efficiency and stage strengths across Cutting & Non-Cutting orders.
+/// Filter parameter: 'ALL', 'CUTTING', or 'NON_CUTTING'.
+final employeeEfficiencySummariesProvider =
+    Provider.family<List<EmployeeEfficiencySummary>, String>((ref, workflowFilter) {
+  final employees = ref.watch(employeesStreamProvider).value ?? [];
+  final stages = ref.watch(allOrganizationProcessesStreamProvider).value ?? [];
+  final orders = ref.watch(productionOrdersStreamProvider).value ?? [];
+
+  return EmployeeEfficiencyCalculator.evaluate(
+    employees: employees,
+    stages: stages,
+    orders: orders,
+    workflowFilter: workflowFilter,
   );
 });

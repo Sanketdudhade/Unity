@@ -134,10 +134,13 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
 
     try {
       if (_selectedStage != null) {
+        final isAdmin = user?.role.isAdmin ?? false;
         final upper = _selectedStatus.toUpperCase();
         final mappedStatus = upper == 'PAUSED'
             ? 'BLOCKED'
-            : (upper == 'PENDING' ? 'PENDING_APPROVAL' : upper);
+            : (upper == 'PENDING' || (!isAdmin && upper == 'COMPLETED'))
+                ? 'PENDING_APPROVAL'
+                : upper;
 
         await ref.read(productionRepositoryProvider).updateProcessStatus(
               orgId: orgId,
@@ -145,14 +148,19 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
               processId: _selectedStage!.id,
               newStatus: mappedStatus,
               notes: _notesController.text.trim(),
+              actorUid: user?.uid,
+              actorName: user?.fullName,
             );
 
         if (mounted) {
           Navigator.pop(context);
+          final statusLabel = mappedStatus == 'PENDING_APPROVAL'
+              ? 'Pending Supervisor Approval'
+              : _formatStatusLabel(_selectedStatus);
           messenger.showSnackBar(
             SnackBar(
               content: Text(
-                'Stage Step ${_selectedStage!.sequence} (${_selectedStage!.name}) updated to ${_formatStatusLabel(_selectedStatus)}.',
+                'Stage Step ${_selectedStage!.sequence} (${_selectedStage!.name}) updated to $statusLabel.',
               ),
               behavior: SnackBarBehavior.floating,
               backgroundColor: AppColors.primary,
@@ -235,6 +243,10 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
 
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final textPrimary = theme.colorScheme.onSurface;
+    final textSecondary = isDark ? const Color(0xFFA6B6CB) : AppColors.textSecondary;
+    final cardVariantBg = theme.colorScheme.surfaceContainerHighest;
+    final borderColor = theme.colorScheme.outline;
 
     return AlertDialog(
       backgroundColor: theme.colorScheme.surface,
@@ -275,16 +287,23 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (widget.initialTask == null && widget.initialStage == null) ...[
-                  const Text('Select Assigned Stage or Task', style: AppTextStyles.labelMedium),
+                  Text(
+                    'Select Assigned Stage or Task',
+                    style: AppTextStyles.labelMedium.copyWith(color: textPrimary),
+                  ),
                   const SizedBox(height: 6),
                   if (!hasStages && !hasTasks)
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppColors.surfaceVariant,
+                        color: cardVariantBg,
                         borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: borderColor),
                       ),
-                      child: const Text('No active stages or tasks currently assigned to your station queue.', style: AppTextStyles.bodySmall),
+                      child: Text(
+                        'No active stages or tasks currently assigned to your station queue.',
+                        style: AppTextStyles.bodySmall.copyWith(color: textSecondary),
+                      ),
                     )
                   else
                     DropdownButtonFormField<String>(
@@ -292,6 +311,8 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
                           ? 'stage_${_selectedStage!.id}'
                           : (_selectedTask != null ? 'task_${_selectedTask!.id}' : null),
                       isExpanded: true,
+                      dropdownColor: theme.colorScheme.surface,
+                      style: AppTextStyles.bodyMedium.copyWith(color: textPrimary),
                       decoration: const InputDecoration(
                         border: OutlineInputBorder(),
                         contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -308,7 +329,10 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
                             child: Text(
                               '[Stage ${s.sequence}] ${s.name} ($orderLabel)',
                               overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w600),
+                              style: AppTextStyles.bodyMedium.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: textPrimary,
+                              ),
                             ),
                           );
                         }),
@@ -318,7 +342,7 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
                             child: Text(
                               '[Task] [${t.workOrder}] ${t.title}',
                               overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.bodyMedium,
+                              style: AppTextStyles.bodyMedium.copyWith(color: textPrimary),
                             ),
                           );
                         }),
@@ -347,9 +371,9 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceVariant,
+                      color: cardVariantBg,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.border),
+                      border: Border.all(color: borderColor),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -357,13 +381,16 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              'Stage Step ${widget.initialStage!.sequence}',
-                              style: AppTextStyles.labelMedium.copyWith(
-                                color: AppColors.primary,
-                                fontWeight: FontWeight.w700,
+                            Flexible(
+                              child: Text(
+                                'Stage Step ${widget.initialStage!.sequence}',
+                                style: AppTextStyles.labelMedium.copyWith(
+                                  color: theme.colorScheme.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
+                            const SizedBox(width: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                               decoration: BoxDecoration(
@@ -381,7 +408,10 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
                           ],
                         ),
                         const SizedBox(height: 6),
-                        Text(widget.initialStage!.name, style: AppTextStyles.titleSmall),
+                        Text(
+                          widget.initialStage!.name,
+                          style: AppTextStyles.titleSmall.copyWith(color: textPrimary),
+                        ),
                       ],
                     ),
                   ),
@@ -390,9 +420,9 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceVariant,
+                      color: cardVariantBg,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.border),
+                      border: Border.all(color: borderColor),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -400,13 +430,16 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              widget.initialTask!.workOrder,
-                              style: AppTextStyles.labelMedium.copyWith(
-                                color: AppColors.secondary,
-                                fontWeight: FontWeight.w700,
+                            Flexible(
+                              child: Text(
+                                widget.initialTask!.workOrder,
+                                style: AppTextStyles.labelMedium.copyWith(
+                                  color: theme.colorScheme.secondary,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
+                            const SizedBox(width: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                               decoration: BoxDecoration(
@@ -424,11 +457,14 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
                           ],
                         ),
                         const SizedBox(height: 6),
-                        Text(widget.initialTask!.title, style: AppTextStyles.titleSmall),
+                        Text(
+                          widget.initialTask!.title,
+                          style: AppTextStyles.titleSmall.copyWith(color: textPrimary),
+                        ),
                         const SizedBox(height: 4),
                         Text(
                           'Stage: ${widget.initialTask!.stage}',
-                          style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+                          style: AppTextStyles.bodySmall.copyWith(color: textSecondary),
                         ),
                       ],
                     ),
@@ -436,7 +472,10 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
                   const SizedBox(height: 16),
                 ],
 
-                const Text('New Stage Status', style: AppTextStyles.labelMedium),
+                Text(
+                  'New Stage Status',
+                  style: AppTextStyles.labelMedium.copyWith(color: textPrimary),
+                ),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
@@ -478,11 +517,15 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
                 ),
                 const SizedBox(height: 18),
 
-                const Text('Progress Log / Worker Notes', style: AppTextStyles.labelMedium),
+                Text(
+                  'Progress Log / Worker Notes',
+                  style: AppTextStyles.labelMedium.copyWith(color: textPrimary),
+                ),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _notesController,
                   maxLines: 3,
+                  style: TextStyle(color: textPrimary),
                   decoration: const InputDecoration(
                     hintText: 'e.g. Cut 50 brackets; tolerance verified +/- 0.02mm',
                     border: OutlineInputBorder(),

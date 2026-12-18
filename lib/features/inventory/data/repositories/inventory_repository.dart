@@ -18,10 +18,11 @@ class InventoryRepository {
   // 1. MATERIAL MASTER CATALOG
   // ==========================================
 
-  /// Real-time stream of materials in [orgId].
-  Stream<List<MaterialModel>> getMaterialsStream(String orgId) {
+  /// Real-time stream of materials in [orgId] (bounded by [limit]).
+  Stream<List<MaterialModel>> getMaterialsStream(String orgId, {int limit = 200}) {
     return firestore
         .collection(FirestorePaths.materialsCollection(orgId))
+        .limit(limit)
         .snapshots()
         .map((snapshot) {
       return snapshot.docs
@@ -152,10 +153,11 @@ class InventoryRepository {
   // 2. INVENTORY BALANCES (READ-ONLY FOR CLIENTS)
   // ==========================================
 
-  /// Real-time stream of all inventory balances in [orgId].
-  Stream<List<StockBalanceModel>> getBalancesStream(String orgId) {
+  /// Real-time stream of inventory balances in [orgId] (bounded by [limit]).
+  Stream<List<StockBalanceModel>> getBalancesStream(String orgId, {int limit = 200}) {
     return firestore
         .collection(FirestorePaths.inventoryBalancesCollection(orgId))
+        .limit(limit)
         .snapshots()
         .map((snapshot) {
       return snapshot.docs
@@ -349,7 +351,7 @@ class InventoryRepository {
       // 1. Write immutable ledger transaction
       final txModel = StockTransactionModel(
         id: txRef.id,
-        transactionNumber: 'TX-${DateTime.now().millisecondsSinceEpoch}',
+        transactionNumber: 'TX-${DateTime.now().millisecondsSinceEpoch}-${txRef.id.substring(0, min(4, txRef.id.length)).toUpperCase()}',
         type: normalizedType,
         materialId: materialId,
         materialSku: materialSku,
@@ -402,10 +404,11 @@ class InventoryRepository {
   // 4. LEGACY / BACKWARD COMPATIBILITY
   // ==========================================
 
-  /// Real-time stream of materials in [orgId] for legacy InventoryItem callers.
-  Stream<List<InventoryItem>> getInventoryStream(String orgId) {
+  /// Real-time stream of materials in [orgId] for legacy InventoryItem callers (bounded by [limit]).
+  Stream<List<InventoryItem>> getInventoryStream(String orgId, {int limit = 200}) {
     return firestore
         .collection(FirestorePaths.materialsCollection(orgId))
+        .limit(limit)
         .snapshots()
         .map((snapshot) {
       return snapshot.docs

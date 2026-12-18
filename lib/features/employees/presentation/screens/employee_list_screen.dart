@@ -10,6 +10,7 @@ import 'package:unity/features/admin_dashboard/presentation/widgets/status_chip.
 import 'package:unity/features/auth/data/models/app_user_model.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/employees/presentation/providers/employee_providers.dart';
+import 'package:unity/features/employees/presentation/screens/employee_details_screen.dart';
 
 class EmployeeListScreen extends ConsumerStatefulWidget {
   const EmployeeListScreen({super.key});
@@ -402,7 +403,7 @@ class _EmployeeListScreenState extends ConsumerState<EmployeeListScreen> {
     final tokens = context.adminTokens;
     final employeesAsync = ref.watch(employeesStreamProvider);
     final currentUser = ref.watch(authStateProvider).user;
-    final orgId = currentUser?.organizationId ?? 'org_unity_001';
+    final orgId = currentUser?.organizationId ?? '';
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -414,7 +415,7 @@ class _EmployeeListScreenState extends ConsumerState<EmployeeListScreen> {
             subtitle: 'Manage organizational access, roles, and employee accounts',
             icon: Icons.people_alt_rounded,
             trailing: ElevatedButton.icon(
-              onPressed: () => _showAddEmployeeDialog(context, orgId),
+              onPressed: orgId.isEmpty ? null : () => _showAddEmployeeDialog(context, orgId),
               icon: const Icon(Icons.person_add_rounded, size: 18),
               label: const Text('Add Employee'),
               style: ElevatedButton.styleFrom(
@@ -555,14 +556,24 @@ class _EmployeeListScreenState extends ConsumerState<EmployeeListScreen> {
                     final isAdmin = employee.role == UserRole.admin;
                     final isSelf = employee.uid == currentUser?.uid;
 
-                    return Container(
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surface,
+                    return Material(
+                      color: theme.colorScheme.surface,
+                      clipBehavior: Clip.antiAlias,
+                      shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: theme.colorScheme.outline),
+                        side: BorderSide(color: theme.colorScheme.outline),
                       ),
                       child: ListTile(
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => EmployeeDetailsScreen(employee: employee),
+                            ),
+                          );
+                        },
                         leading: CircleAvatar(
                           backgroundColor: isAdmin
                               ? (isDark ? const Color(0xFF1E3A5F) : const Color(0xFFE0E7FF))
@@ -638,32 +649,48 @@ class _EmployeeListScreenState extends ConsumerState<EmployeeListScreen> {
                             ),
                           ],
                         ),
-                        trailing: isSelf
-                            ? null
-                            : Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    tooltip: employee.isActive ? 'Deactivate Employee' : 'Reactivate Employee',
-                                    icon: Icon(
-                                      employee.isActive ? Icons.toggle_on_rounded : Icons.toggle_off_rounded,
-                                      color: employee.isActive ? tokens.success : theme.colorScheme.onSurfaceVariant,
-                                      size: 34,
-                                    ),
-                                    onPressed: () => _confirmToggleStatus(employee),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  IconButton(
-                                    tooltip: 'Delete Employee',
-                                    icon: const Icon(
-                                      Icons.delete_outline_rounded,
-                                      color: Colors.red,
-                                      size: 22,
-                                    ),
-                                    onPressed: () => _confirmDeleteEmployee(employee),
-                                  ),
-                                ],
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Evaluate Efficiency & Strengths',
+                              icon: Icon(
+                                Icons.insights_rounded,
+                                color: theme.colorScheme.primary,
+                                size: 22,
                               ),
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => EmployeeDetailsScreen(employee: employee),
+                                  ),
+                                );
+                              },
+                            ),
+                            if (!isSelf) ...[
+                              IconButton(
+                                tooltip: employee.isActive ? 'Deactivate Employee' : 'Reactivate Employee',
+                                icon: Icon(
+                                  employee.isActive ? Icons.toggle_on_rounded : Icons.toggle_off_rounded,
+                                  color: employee.isActive ? tokens.success : theme.colorScheme.onSurfaceVariant,
+                                  size: 34,
+                                ),
+                                onPressed: () => _confirmToggleStatus(employee),
+                              ),
+                              const SizedBox(width: 4),
+                              IconButton(
+                                tooltip: 'Delete Employee',
+                                icon: const Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: Colors.red,
+                                  size: 22,
+                                ),
+                                onPressed: () => _confirmDeleteEmployee(employee),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
                     );
                   },

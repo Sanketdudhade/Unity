@@ -22,20 +22,37 @@ final tasksStreamProvider = StreamProvider<List<ProcessTask>>((ref) {
   return repository.getTasksStream(orgId);
 });
 
-/// Tasks currently assigned to or worked on by this worker.
+bool _isTaskAssignedToUser(ProcessTask t, String? uid, String? fullName) {
+  final uidMatch = uid != null && t.assignedToUid.trim().isNotEmpty && t.assignedToUid.trim() == uid.trim();
+  final nameMatch = fullName != null &&
+      t.assignedToName.trim().isNotEmpty &&
+      t.assignedToName.trim().toLowerCase() == fullName.trim().toLowerCase();
+  final isUnassigned = t.assignedToUid.trim().isEmpty || t.assignedToName.trim().toLowerCase() == 'shop-floor team';
+  return uidMatch || nameMatch || isUnassigned;
+}
+
+/// Active tasks currently assigned to or worked on by this worker.
 final myAssignedTasksProvider = Provider<List<ProcessTask>>((ref) {
   final tasksAsync = ref.watch(tasksStreamProvider);
   final user = ref.watch(authStateProvider).user;
 
   return tasksAsync.maybeWhen(
     data: (tasks) => tasks.where((t) {
-      final uidMatch = user != null && t.assignedToUid.trim().isNotEmpty && t.assignedToUid.trim() == user.uid.trim();
-      final nameMatch = user != null &&
-          t.assignedToName.trim().isNotEmpty &&
-          t.assignedToName.trim().toLowerCase() == user.fullName.trim().toLowerCase();
-      final isUnassigned = t.assignedToUid.trim().isEmpty || t.assignedToName.trim().toLowerCase() == 'shop-floor team';
-      final isMine = uidMatch || nameMatch || isUnassigned;
-      return isMine && (t.isInProgress || t.isPending || t.isPaused);
+      return _isTaskAssignedToUser(t, user?.uid, user?.fullName) &&
+          (t.isInProgress || t.isPending || t.isPaused);
+    }).toList(),
+    orElse: () => [],
+  );
+});
+
+/// Completed floor tasks assigned to or worked on by this worker.
+final myCompletedTasksProvider = Provider<List<ProcessTask>>((ref) {
+  final tasksAsync = ref.watch(tasksStreamProvider);
+  final user = ref.watch(authStateProvider).user;
+
+  return tasksAsync.maybeWhen(
+    data: (tasks) => tasks.where((t) {
+      return _isTaskAssignedToUser(t, user?.uid, user?.fullName) && t.isCompleted;
     }).toList(),
     orElse: () => [],
   );

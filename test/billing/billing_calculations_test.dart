@@ -6,6 +6,7 @@ import 'package:unity/features/billing/data/models/invoice_model.dart';
 import 'package:unity/features/billing/data/models/invoice_payment_model.dart';
 import 'package:unity/features/billing/data/services/indian_currency_formatter.dart';
 import 'package:unity/features/billing/data/services/invoice_number_service.dart';
+import 'package:unity/features/billing/data/services/invoice_pdf_service.dart';
 
 void main() {
   group('IndianCurrencyFormatter Tests', () {
@@ -216,6 +217,45 @@ void main() {
       expect(revived.grandTotal, 59000.0);
       expect(revived.paymentStatusEnum, InvoicePaymentStatus.pending);
       expect(revived.invoiceStatus, InvoiceRecordStatus.issued);
+    });
+
+    test('Payment status helpers match both PARTIAL/PENDING and PARTIALLY_PAID/UNPAID', () {
+      final partial = InvoiceModel(
+        id: 'i1',
+        invoiceNumber: 'UT/2026-27/0001',
+        financialYear: '2026-27',
+        invoiceDate: DateTime(2026, 11, 20),
+        grandTotal: 1000,
+        paymentStatus: 'PARTIAL',
+      );
+      final pending = InvoiceModel(
+        id: 'i2',
+        invoiceNumber: 'UT/2026-27/0002',
+        financialYear: '2026-27',
+        invoiceDate: DateTime(2026, 11, 20),
+        grandTotal: 1000,
+        paymentStatus: 'PENDING',
+      );
+      expect(partial.isPartiallyPaid, isTrue);
+      expect(pending.isUnpaid, isTrue);
+    });
+
+    test('InvoicePdfService generates valid PDF bytes without missing rupee glyph', () async {
+      final invoice = InvoiceModel(
+        id: 'inv-pdf-1',
+        invoiceNumber: 'UT/2026-27/0001',
+        financialYear: '2026-27',
+        invoiceDate: DateTime(2026, 11, 21),
+        grandTotal: 39346.0,
+        taxableAmount: 33344.0,
+        cgstAmount: 3000.96,
+        sgstAmount: 3000.96,
+        roundOff: 0.08,
+        totalTax: 6001.92,
+      );
+      final bytes = await InvoicePdfService().generatePdf(invoice);
+      expect(bytes.length, greaterThan(500));
+      expect(String.fromCharCodes(bytes.take(4)), '%PDF');
     });
   });
 }

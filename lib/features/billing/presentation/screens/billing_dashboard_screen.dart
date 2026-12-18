@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:unity/app/router/route_names.dart';
+import 'package:unity/core/responsive/unity_date_range_dialog.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import '../../data/models/company_billing_config_model.dart';
 import '../../data/models/invoice_model.dart';
@@ -270,7 +271,114 @@ class _BillingDashboardScreenState extends ConsumerState<BillingDashboardScreen>
     );
   }
 
+  bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  bool _isPresetDays(BillingFilterState filter, int days) {
+    if (filter.startDate == null || filter.endDate == null) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final expectedStart = today.subtract(Duration(days: days - 1));
+    return _sameDay(filter.startDate!, expectedStart) && _sameDay(filter.endDate!, today);
+  }
+
+  bool _isThisMonth(BillingFilterState filter) {
+    if (filter.startDate == null || filter.endDate == null) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final monthStart = DateTime(now.year, now.month, 1);
+    return _sameDay(filter.startDate!, monthStart) && _sameDay(filter.endDate!, today);
+  }
+
+  void _applyDatePreset(int days) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    setState(() => _currentPage = 0);
+    ref.read(billingFilterProvider.notifier).update(
+          (s) => s.copyWith(
+            startDate: today.subtract(Duration(days: days - 1)),
+            endDate: today,
+          ),
+        );
+  }
+
+  void _applyThisMonthPreset() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    setState(() => _currentPage = 0);
+    ref.read(billingFilterProvider.notifier).update(
+          (s) => s.copyWith(
+            startDate: DateTime(now.year, now.month, 1),
+            endDate: today,
+          ),
+        );
+  }
+
+  void _clearDateFilter() {
+    setState(() => _currentPage = 0);
+    ref.read(billingFilterProvider.notifier).update(
+          (s) => s.copyWith(clearDates: true),
+        );
+  }
+
+  Widget _dateChip({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+    IconData? icon,
+  }) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected
+              ? theme.colorScheme.primary
+              : theme.colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: selected ? theme.colorScheme.primary : theme.colorScheme.outline,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(
+                icon,
+                size: 14,
+                color: selected
+                    ? theme.colorScheme.onPrimary
+                    : theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 5),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected
+                    ? theme.colorScheme.onPrimary
+                    : theme.colorScheme.onSurface,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildFilterToolbar(BillingFilterState filter) {
+    final hasAnyDate = filter.startDate != null && filter.endDate != null;
+    final is3d = _isPresetDays(filter, 3);
+    final is7d = _isPresetDays(filter, 7);
+    final is30d = _isPresetDays(filter, 30);
+    final isMonth = _isThisMonth(filter);
+    final isCustom = hasAnyDate && !is3d && !is7d && !is30d && !isMonth;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final isNarrow = constraints.maxWidth < 600;
@@ -284,116 +392,164 @@ class _BillingDashboardScreenState extends ConsumerState<BillingDashboardScreen>
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Search Input
-                SizedBox(
-                  width: searchWidth,
-                  child: TextField(
-                    controller: _searchCtrl,
-                    decoration: InputDecoration(
-                      hintText: 'Search invoice #, customer, GSTIN...',
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      suffixIcon: _searchCtrl.text.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear, size: 16),
-                              onPressed: () {
-                                _searchCtrl.clear();
-                                ref.read(billingFilterProvider.notifier).update((s) =>
-                                    s.copyWith(searchQuery: ''));
-                              },
-                            )
-                          : null,
-                      isDense: true,
-                      border: const OutlineInputBorder(),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    // Search Input
+                    SizedBox(
+                      width: searchWidth,
+                      child: TextField(
+                        controller: _searchCtrl,
+                        decoration: InputDecoration(
+                          hintText: 'Search invoice #, customer, GSTIN...',
+                          prefixIcon: const Icon(Icons.search, size: 18),
+                          suffixIcon: _searchCtrl.text.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear, size: 16),
+                                  onPressed: () {
+                                    _searchCtrl.clear();
+                                    setState(() => _currentPage = 0);
+                                    ref.read(billingFilterProvider.notifier).update((s) =>
+                                        s.copyWith(searchQuery: ''));
+                                  },
+                                )
+                              : null,
+                          isDense: true,
+                          border: const OutlineInputBorder(),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                        ),
+                        onChanged: (val) {
+                          setState(() => _currentPage = 0);
+                          ref.read(billingFilterProvider.notifier).update((s) =>
+                              s.copyWith(searchQuery: val));
+                        },
+                      ),
                     ),
-                    onChanged: (val) {
-                      ref.read(billingFilterProvider.notifier).update((s) =>
-                          s.copyWith(searchQuery: val));
-                    },
-                  ),
+
+                    // Status Filter Dropdown
+                    DropdownButton<String>(
+                      value: filter.paymentStatusFilter,
+                      underline: const SizedBox.shrink(),
+                      items: const [
+                        DropdownMenuItem(value: 'ALL', child: Text('Status: All')),
+                        DropdownMenuItem(value: 'PAID', child: Text('Status: Paid')),
+                        DropdownMenuItem(value: 'PENDING', child: Text('Status: Pending')),
+                        DropdownMenuItem(value: 'PARTIAL', child: Text('Status: Partial')),
+                        DropdownMenuItem(value: 'OVERDUE', child: Text('Status: Overdue')),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() => _currentPage = 0);
+                          ref.read(billingFilterProvider.notifier).update((s) =>
+                              s.copyWith(paymentStatusFilter: val));
+                        }
+                      },
+                    ),
+
+                    // FY Filter Dropdown
+                    DropdownButton<String>(
+                      value: filter.financialYearFilter,
+                      underline: const SizedBox.shrink(),
+                      items: const [
+                        DropdownMenuItem(value: 'ALL', child: Text('FY: All')),
+                        DropdownMenuItem(value: '2026-27', child: Text('FY 2026-27')),
+                        DropdownMenuItem(value: '2025-26', child: Text('FY 2025-26')),
+                        DropdownMenuItem(value: '2024-25', child: Text('FY 2024-25')),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() => _currentPage = 0);
+                          ref.read(billingFilterProvider.notifier).update((s) =>
+                              s.copyWith(financialYearFilter: val));
+                        }
+                      },
+                    ),
+
+                    if (hasAnyDate ||
+                        filter.paymentStatusFilter != 'ALL' ||
+                        filter.financialYearFilter != 'ALL' ||
+                        filter.searchQuery.isNotEmpty)
+                      TextButton.icon(
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() => _currentPage = 0);
+                          ref.read(billingFilterProvider.notifier).reset();
+                        },
+                        icon: const Icon(Icons.filter_alt_off, size: 16),
+                        label: const Text('Reset Filters'),
+                      ),
+                  ],
                 ),
-
-            // Status Filter Dropdown
-            DropdownButton<String>(
-              value: filter.paymentStatusFilter,
-              underline: const SizedBox.shrink(),
-              items: const [
-                DropdownMenuItem(value: 'ALL', child: Text('Status: All')),
-                DropdownMenuItem(value: 'PAID', child: Text('Status: Paid')),
-                DropdownMenuItem(value: 'PENDING', child: Text('Status: Pending')),
-                DropdownMenuItem(value: 'PARTIAL', child: Text('Status: Partial')),
-                DropdownMenuItem(value: 'OVERDUE', child: Text('Status: Overdue')),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _dateChip(
+                      label: 'All Dates',
+                      selected: !hasAnyDate,
+                      onTap: _clearDateFilter,
+                    ),
+                    _dateChip(
+                      label: '3 Days',
+                      selected: is3d,
+                      onTap: () => _applyDatePreset(3),
+                    ),
+                    _dateChip(
+                      label: '7 Days',
+                      selected: is7d,
+                      onTap: () => _applyDatePreset(7),
+                    ),
+                    _dateChip(
+                      label: '30 Days',
+                      selected: is30d,
+                      onTap: () => _applyDatePreset(30),
+                    ),
+                    _dateChip(
+                      label: 'This Month',
+                      selected: isMonth,
+                      onTap: _applyThisMonthPreset,
+                    ),
+                    _dateChip(
+                      label: isCustom
+                          ? '${filter.startDate!.day}/${filter.startDate!.month} - ${filter.endDate!.day}/${filter.endDate!.month}'
+                          : 'Custom',
+                      icon: Icons.date_range_rounded,
+                      selected: isCustom,
+                      onTap: () async {
+                        final res = await UnityDateRangeDialog.show(
+                          context,
+                          initialStart: filter.startDate,
+                          initialEnd: filter.endDate,
+                        );
+                        if (res == null) return;
+                        setState(() => _currentPage = 0);
+                        if (res.cleared) {
+                          ref.read(billingFilterProvider.notifier).update(
+                                (s) => s.copyWith(clearDates: true),
+                              );
+                        } else if (res.range != null) {
+                          ref.read(billingFilterProvider.notifier).update(
+                                (s) => s.copyWith(
+                                  startDate: res.range!.start,
+                                  endDate: res.range!.end,
+                                ),
+                              );
+                        }
+                      },
+                    ),
+                  ],
+                ),
               ],
-              onChanged: (val) {
-                if (val != null) {
-                  ref.read(billingFilterProvider.notifier).update((s) =>
-                      s.copyWith(paymentStatusFilter: val));
-                }
-              },
             ),
-
-            // FY Filter Dropdown
-            DropdownButton<String>(
-              value: filter.financialYearFilter,
-              underline: const SizedBox.shrink(),
-              items: const [
-                DropdownMenuItem(value: 'ALL', child: Text('FY: All')),
-                DropdownMenuItem(value: '2026-27', child: Text('FY 2026-27')),
-                DropdownMenuItem(value: '2025-26', child: Text('FY 2025-26')),
-                DropdownMenuItem(value: '2024-25', child: Text('FY 2024-25')),
-              ],
-              onChanged: (val) {
-                if (val != null) {
-                  ref.read(billingFilterProvider.notifier).update((s) =>
-                      s.copyWith(financialYearFilter: val));
-                }
-              },
-            ),
-
-            // Date Range Picker
-            OutlinedButton.icon(
-              onPressed: () async {
-                final range = await showDateRangePicker(
-                  context: context,
-                  firstDate: DateTime(2020),
-                  lastDate: DateTime.now().add(const Duration(days: 365)),
-                );
-                if (range != null) {
-                  ref.read(billingFilterProvider.notifier).update((s) => s.copyWith(
-                    startDate: range.start,
-                    endDate: range.end,
-                  ));
-                }
-              },
-              icon: const Icon(Icons.date_range, size: 16),
-              label: Text(
-                filter.startDate != null && filter.endDate != null
-                    ? '${filter.startDate!.day}/${filter.startDate!.month} - ${filter.endDate!.day}/${filter.endDate!.month}'
-                    : 'Filter Date',
-              ),
-            ),
-
-            if (filter.startDate != null ||
-                filter.paymentStatusFilter != 'ALL' ||
-                filter.financialYearFilter != 'ALL' ||
-                filter.searchQuery.isNotEmpty)
-              TextButton.icon(
-                onPressed: () {
-                  _searchCtrl.clear();
-                  ref.read(billingFilterProvider.notifier).reset();
-                },
-                icon: const Icon(Icons.filter_alt_off, size: 16),
-                label: const Text('Reset Filters'),
-              ),
-          ],
-        ),
-      ),
-    );
+          ),
+        );
       },
     );
   }

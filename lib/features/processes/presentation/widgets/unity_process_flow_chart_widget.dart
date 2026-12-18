@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:unity/app/theme/app_colors.dart';
+import 'package:unity/core/utils/date_utils.dart';
 import 'package:unity/features/processes/data/models/process_step_model.dart';
 import 'package:unity/features/processes/data/models/process_template_model.dart';
 import 'package:unity/features/production/data/models/order_process_model.dart';
@@ -105,17 +106,24 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
     int doneCount = 0;
     int workingCount = 0;
     int pendingCount = 0;
+    int overdueCount = 0;
+    int blockedCount = 0;
 
     if (liveOrderStages != null) {
       for (final s in liveOrderStages!) {
         final status = s.status.toUpperCase();
-        if (status == 'COMPLETED') {
+        if (s.showBlockerIndicator) {
+          blockedCount++;
+        }
+        if (s.isOverdue()) {
+          overdueCount++;
+        } else if (status == 'COMPLETED') {
           doneCount++;
         } else if (status == 'IN_PROGRESS' ||
             status == 'PENDING_APPROVAL' ||
             status == 'REWORK_REQUIRED') {
           workingCount++;
-        } else {
+        } else if (status != 'BLOCKED') {
           pendingCount++;
         }
       }
@@ -147,6 +155,19 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
           count: liveOrderStages != null ? doneCount : null,
           icon: Icons.check_circle_rounded,
         ),
+        _buildLegendItem(
+          color: const Color(0xFFDC2626),
+          label: 'Overdue',
+          count: liveOrderStages != null ? overdueCount : null,
+          icon: Icons.warning_amber_rounded,
+        ),
+        if (blockedCount > 0)
+          _buildLegendItem(
+            color: const Color(0xFF991B1B),
+            label: 'Blocked',
+            count: blockedCount,
+            icon: Icons.block_rounded,
+          ),
       ],
     );
 
@@ -506,16 +527,21 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
 
     final isLive = liveOrderStages != null;
     final status = (liveStage?.status ?? 'NOT_STARTED').toUpperCase();
+    final isOverdue = isLive && (liveStage?.isOverdue() ?? false);
+    final isBlockedStatus = isLive && status == 'BLOCKED';
+    final hasBlockerSymbol = isLive && (liveStage?.showBlockerIndicator ?? false);
+    final isPendingApproval = isLive && status == 'PENDING_APPROVAL';
     final isDone = isLive && status == 'COMPLETED';
     final isWorking = isLive &&
         (status == 'IN_PROGRESS' ||
-            status == 'PENDING_APPROVAL' ||
+            isPendingApproval ||
             status == 'REWORK_REQUIRED');
 
-    // Exactly 3 colors for the flow:
-    // 1. Pending -> Slate Grey
-    // 2. Working -> Amber / Safety Orange
-    // 3. Done    -> Emerald Green
+    // 4 colors for the flow:
+    // 1. Overdue -> Red (when allotted end date missed)
+    // 2. Pending -> Slate Grey
+    // 3. Working -> Amber / Safety Orange
+    // 4. Done    -> Emerald Green
     final List<Color> gradientColors;
     final Color borderColor;
     final double borderWidth;
@@ -523,13 +549,34 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
     final IconData statusIcon;
     final String statusLabel;
 
-    if (isDone) {
+    if (isOverdue) {
+      gradientColors = const [Color(0xFFB91C1C), Color(0xFFEF4444)]; // Overdue (Red)
+      borderColor = const Color(0xFFFCA5A5);
+      borderWidth = 2.0;
+      shadowColor = const Color(0xFFDC2626).withValues(alpha: 0.45);
+      statusIcon = Icons.warning_amber_rounded;
+      statusLabel = (isDone || status == 'PENDING_APPROVAL') ? 'Late' : 'Overdue';
+    } else if (isBlockedStatus) {
+      gradientColors = const [Color(0xFF991B1B), Color(0xFFDC2626)]; // Blocked (Crimson Red)
+      borderColor = const Color(0xFFFCA5A5);
+      borderWidth = 2.0;
+      shadowColor = const Color(0xFFDC2626).withValues(alpha: 0.45);
+      statusIcon = Icons.block_rounded;
+      statusLabel = 'Blocked';
+    } else if (isDone) {
       gradientColors = const [Color(0xFF15803D), Color(0xFF22C55E)]; // Done (Green)
       borderColor = const Color(0xFF86EFAC).withValues(alpha: 0.6);
       borderWidth = 1.0;
       shadowColor = const Color(0xFF15803D).withValues(alpha: 0.35);
       statusIcon = Icons.check_circle_rounded;
       statusLabel = 'Done';
+    } else if (isPendingApproval) {
+      gradientColors = const [Color(0xFFD97706), Color(0xFFF59E0B)]; // Working / Pending Approval
+      borderColor = const Color(0xFFFDE68A);
+      borderWidth = 2.0;
+      shadowColor = const Color(0xFFD97706).withValues(alpha: 0.45);
+      statusIcon = Icons.notifications_active_rounded;
+      statusLabel = 'Approval Pending';
     } else if (isWorking) {
       gradientColors = const [Color(0xFFD97706), Color(0xFFF59E0B)]; // Working (Amber / Orange)
       borderColor = const Color(0xFFFDE68A);
@@ -552,8 +599,26 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
         ? liveStage.assignedEmployeeName
         : 'Unassigned';
 
+    final hasPlannedDates =
+        liveStage?.plannedStartDate != null || liveStage?.plannedEndDate != null;
+
+    final tooltipParts = <String>[
+      'Step ${step.sequence}: ${step.name} ($statusLabel)',
+      'Operator: $assignedName',
+      if (hasPlannedDates)
+        'Allotted: ${FactoryDateUtils.formatFactoryDate(liveStage!.plannedStartDate)} → ${FactoryDateUtils.formatFactoryDate(liveStage.plannedEndDate)}',
+      if (liveStage?.startedAt != null)
+        'Started: ${FactoryDateUtils.formatFactoryDateTime(liveStage!.startedAt)}',
+      if (liveStage?.effectiveCompletedAt != null)
+        'Completed: ${FactoryDateUtils.formatFactoryDateTime(liveStage!.effectiveCompletedAt)}',
+      if (liveStage?.workDuration != null)
+        'Duration: ${FactoryDateUtils.formatDuration(liveStage!.workDuration)}',
+      if (hasBlockerSymbol)
+        'Blocker reported${liveStage!.reworkReason.isNotEmpty ? ': ${liveStage.reworkReason}' : ''}',
+    ];
+
     return Tooltip(
-      message: 'Step ${step.sequence}: ${step.name} ($statusLabel) • Operator: $assignedName',
+      message: tooltipParts.join(' • '),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -565,106 +630,195 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
             }
           },
           borderRadius: BorderRadius.circular(10),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 70),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: gradientColors,
-              ),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: borderColor,
-                width: borderWidth,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: shadowColor,
-                  blurRadius: isWorking ? 8 : 6,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.25),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        '${step.sequence}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      statusIcon,
-                      size: 13,
-                      color: isWorking ? Colors.yellowAccent : Colors.white,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                constraints: const BoxConstraints(minHeight: 70),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: gradientColors,
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: borderColor,
+                    width: borderWidth,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: shadowColor,
+                      blurRadius: isWorking ? 8 : 6,
+                      offset: const Offset(0, 3),
                     ),
                   ],
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  step.name,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.1,
-                    height: 1.15,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.28),
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        (liveStage != null && liveStage.assignedEmployeeUid.isNotEmpty)
-                            ? Icons.person_rounded
-                            : Icons.person_outline_rounded,
-                        size: 9,
-                        color: Colors.white.withValues(alpha: 0.9),
-                      ),
-                      const SizedBox(width: 3),
-                      Flexible(
-                        child: Text(
-                          assignedName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white.withValues(alpha: 0.95),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.25),
+                            borderRadius: BorderRadius.circular(4),
                           ),
+                          child: Text(
+                            '${step.sequence}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          statusIcon,
+                          size: 13,
+                          color: isWorking ? Colors.yellowAccent : Colors.white,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      step.name,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.1,
+                        height: 1.15,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.28),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            (liveStage != null && liveStage.assignedEmployeeUid.isNotEmpty)
+                                ? Icons.person_rounded
+                                : Icons.person_outline_rounded,
+                            size: 9,
+                            color: Colors.white.withValues(alpha: 0.9),
+                          ),
+                          const SizedBox(width: 3),
+                          Flexible(
+                            child: Text(
+                              assignedName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white.withValues(alpha: 0.95),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (hasPlannedDates) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        '${FactoryDateUtils.formatFactoryDate(liveStage!.plannedStartDate)} → ${FactoryDateUtils.formatFactoryDate(liveStage.plannedEndDate)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 8,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white.withValues(alpha: 0.9),
                         ),
                       ),
                     ],
+                  ],
+                ),
+              ),
+              if (hasBlockerSymbol)
+                Positioned(
+                  top: -7,
+                  left: isPendingApproval ? -4 : null,
+                  right: isPendingApproval ? null : -4,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF991B1B),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.white, width: 1.2),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.25),
+                          blurRadius: 4,
+                          offset: const Offset(0, 1),
+                        ),
+                      ],
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.block_rounded, size: 10, color: Color(0xFFFEE2E2)),
+                        SizedBox(width: 3),
+                        Text(
+                          'Blocker',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ],
-            ),
+              if (isPendingApproval)
+                Positioned(
+                  top: -7,
+                  right: -4,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0F172A),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.white, width: 1.2),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.25),
+                          blurRadius: 4,
+                          offset: const Offset(0, 1),
+                        ),
+                      ],
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.notifications_active_rounded, size: 10, color: Color(0xFFFBBF24)),
+                        SizedBox(width: 3),
+                        Text(
+                          'Approval',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),

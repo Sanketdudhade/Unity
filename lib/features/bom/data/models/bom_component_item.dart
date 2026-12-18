@@ -22,6 +22,10 @@ class BomComponentItem {
   final String wireCut;
   final String hardening;
   final String assly;
+  final String spareQty;
+  final String weight;
+  final String remark;
+  final Map<String, String> cellColors; // Field key -> ARGB hex fill color (e.g. '#FF92D050')
 
   // Inventory mapping fields
   final String? inventoryMaterialId;
@@ -52,6 +56,10 @@ class BomComponentItem {
     this.wireCut = '',
     this.hardening = '',
     this.assly = '',
+    this.spareQty = '',
+    this.weight = '',
+    this.remark = '',
+    this.cellColors = const {},
     this.inventoryMaterialId,
     this.inventoryMaterialSku,
     this.inventoryMaterialName,
@@ -97,6 +105,13 @@ class BomComponentItem {
       wireCut: (data['wireCut'] as String? ?? '').trim(),
       hardening: (data['hardening'] as String? ?? '').trim(),
       assly: (data['assly'] as String? ?? '').trim(),
+      spareQty: (data['spareQty'] as String? ?? '').trim(),
+      weight: (data['weight'] as String? ?? '').trim(),
+      remark: (data['remark'] as String? ?? '').trim(),
+      cellColors: (data['cellColors'] as Map?)?.map(
+            (k, v) => MapEntry(k.toString(), v.toString().toUpperCase()),
+          ) ??
+          const {},
       inventoryMaterialId: data['inventoryMaterialId'] as String?,
       inventoryMaterialSku: data['inventoryMaterialSku'] as String?,
       inventoryMaterialName: data['inventoryMaterialName'] as String?,
@@ -128,6 +143,10 @@ class BomComponentItem {
       'wireCut': wireCut,
       'hardening': hardening,
       'assly': assly,
+      'spareQty': spareQty,
+      'weight': weight,
+      'remark': remark,
+      if (cellColors.isNotEmpty) 'cellColors': cellColors,
       'inventoryMaterialId': inventoryMaterialId,
       'inventoryMaterialSku': inventoryMaterialSku,
       'inventoryMaterialName': inventoryMaterialName,
@@ -158,6 +177,10 @@ class BomComponentItem {
     String? wireCut,
     String? hardening,
     String? assly,
+    String? spareQty,
+    String? weight,
+    String? remark,
+    Map<String, String>? cellColors,
     String? inventoryMaterialId,
     String? inventoryMaterialSku,
     String? inventoryMaterialName,
@@ -186,6 +209,10 @@ class BomComponentItem {
       wireCut: wireCut ?? this.wireCut,
       hardening: hardening ?? this.hardening,
       assly: assly ?? this.assly,
+      spareQty: spareQty ?? this.spareQty,
+      weight: weight ?? this.weight,
+      remark: remark ?? this.remark,
+      cellColors: cellColors ?? this.cellColors,
       inventoryMaterialId: inventoryMaterialId ?? this.inventoryMaterialId,
       inventoryMaterialSku: inventoryMaterialSku ?? this.inventoryMaterialSku,
       inventoryMaterialName: inventoryMaterialName ?? this.inventoryMaterialName,

@@ -19,6 +19,11 @@ class ProductBomModel {
   final String project;
   final String materialSheet;
   final String materialThickness;
+  final String toolSize;
+  final String orderDate;
+  final String receiveDate;
+  final String checkedBy;
+  final String dieMaker;
   final String revision;
   final int version;
   final String uploadedFileName;
@@ -29,6 +34,7 @@ class ProductBomModel {
   final bool isActive;
   final List<BomComponentItem> mainComponents;
   final List<BomStandardItem> standardItems;
+  final Map<String, String> colorLegend; // ARGB hex (e.g. '#FF00B0F0') -> meaning label
 
   const ProductBomModel({
     required this.id,
@@ -45,6 +51,11 @@ class ProductBomModel {
     this.project = '',
     this.materialSheet = '',
     this.materialThickness = '',
+    this.toolSize = '',
+    this.orderDate = '',
+    this.receiveDate = '',
+    this.checkedBy = '',
+    this.dieMaker = '',
     this.revision = 'Rev 1',
     this.version = 1,
     this.uploadedFileName = '',
@@ -55,7 +66,24 @@ class ProductBomModel {
     this.isActive = true,
     this.mainComponents = const [],
     this.standardItems = const [],
+    this.colorLegend = const {},
   });
+
+  static const Map<String, String> defaultColorMeanings = {
+    '#FF00B0F0': 'Milling Size',
+    '#FFE46C0A': 'One Side Grinding',
+    '#FF92D050': 'Overall Grinding',
+    '#FF00FF00': 'Overall Grinding',
+    '#FFC00000': 'Special Finish / Tolerance Alert',
+  };
+
+  /// Resolves the legend description for a normalized Excel hex fill color.
+  String describeCellColor(String hexColor) {
+    final norm = hexColor.trim().toUpperCase();
+    return colorLegend[norm] ??
+        defaultColorMeanings[norm] ??
+        'Highlighted ($norm)';
+  }
 
   int get totalComponentsCount => mainComponents.length;
   int get totalStandardItemsCount => standardItems.length;
@@ -110,6 +138,11 @@ class ProductBomModel {
       project: (data['project'] as String? ?? '').trim(),
       materialSheet: (data['materialSheet'] as String? ?? '').trim(),
       materialThickness: (data['materialThickness'] as String? ?? '').trim(),
+      toolSize: (data['toolSize'] as String? ?? '').trim(),
+      orderDate: (data['orderDate'] as String? ?? '').trim(),
+      receiveDate: (data['receiveDate'] as String? ?? '').trim(),
+      checkedBy: (data['checkedBy'] as String? ?? '').trim(),
+      dieMaker: (data['dieMaker'] as String? ?? '').trim(),
       revision: (data['revision'] as String? ?? 'Rev 1').trim(),
       version: (data['version'] as num?)?.toInt() ?? 1,
       uploadedFileName: (data['uploadedFileName'] as String? ?? '').trim(),
@@ -120,6 +153,10 @@ class ProductBomModel {
       isActive: data['isActive'] as bool? ?? true,
       mainComponents: components,
       standardItems: standard,
+      colorLegend: (data['colorLegend'] as Map?)?.map(
+            (k, v) => MapEntry(k.toString().toUpperCase(), v.toString()),
+          ) ??
+          const {},
     );
   }
 
@@ -139,6 +176,11 @@ class ProductBomModel {
       'project': project,
       'materialSheet': materialSheet,
       'materialThickness': materialThickness,
+      'toolSize': toolSize,
+      'orderDate': orderDate,
+      'receiveDate': receiveDate,
+      'checkedBy': checkedBy,
+      'dieMaker': dieMaker,
       'revision': revision,
       'version': version,
       'uploadedFileName': uploadedFileName,
@@ -149,6 +191,7 @@ class ProductBomModel {
       'isActive': isActive,
       'mainComponents': mainComponents.map((c) => c.toMap()).toList(),
       'standardItems': standardItems.map((s) => s.toMap()).toList(),
+      if (colorLegend.isNotEmpty) 'colorLegend': colorLegend,
       'totalComponentsCount': totalComponentsCount,
       'totalStandardItemsCount': totalStandardItemsCount,
       'mappedItemsCount': mappedItemsCount,
@@ -171,6 +214,11 @@ class ProductBomModel {
     String? project,
     String? materialSheet,
     String? materialThickness,
+    String? toolSize,
+    String? orderDate,
+    String? receiveDate,
+    String? checkedBy,
+    String? dieMaker,
     String? revision,
     int? version,
     String? uploadedFileName,
@@ -181,6 +229,7 @@ class ProductBomModel {
     bool? isActive,
     List<BomComponentItem>? mainComponents,
     List<BomStandardItem>? standardItems,
+    Map<String, String>? colorLegend,
   }) {
     return ProductBomModel(
       id: id ?? this.id,
@@ -197,6 +246,11 @@ class ProductBomModel {
       project: project ?? this.project,
       materialSheet: materialSheet ?? this.materialSheet,
       materialThickness: materialThickness ?? this.materialThickness,
+      toolSize: toolSize ?? this.toolSize,
+      orderDate: orderDate ?? this.orderDate,
+      receiveDate: receiveDate ?? this.receiveDate,
+      checkedBy: checkedBy ?? this.checkedBy,
+      dieMaker: dieMaker ?? this.dieMaker,
       revision: revision ?? this.revision,
       version: version ?? this.version,
       uploadedFileName: uploadedFileName ?? this.uploadedFileName,
@@ -207,6 +261,7 @@ class ProductBomModel {
       isActive: isActive ?? this.isActive,
       mainComponents: mainComponents ?? this.mainComponents,
       standardItems: standardItems ?? this.standardItems,
+      colorLegend: colorLegend ?? this.colorLegend,
     );
   }
 }

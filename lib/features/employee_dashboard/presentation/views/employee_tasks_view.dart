@@ -25,7 +25,8 @@ class EmployeeTasksView extends ConsumerWidget {
     final textPrimary = isDark ? const Color(0xFFE8EEF7) : const Color(0xFF0F172A);
     final textSecondary = isDark ? const Color(0xFFA6B6CB) : const Color(0xFF64748B);
 
-    final filters = ['All', 'In Progress', 'Pending', 'Paused', 'Completed'];
+    final filters = ['All', 'In Progress', 'Pending', 'Paused'];
+    final effectiveFilter = filters.contains(selectedFilter) ? selectedFilter : 'All';
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -90,7 +91,7 @@ class EmployeeTasksView extends ConsumerWidget {
                     scrollDirection: Axis.horizontal,
                     child: Row(
                       children: filters.map((f) {
-                        final isSelected = selectedFilter == f;
+                        final isSelected = effectiveFilter == f;
                         return Padding(
                           padding: const EdgeInsets.only(right: 6),
                           child: ChoiceChip(

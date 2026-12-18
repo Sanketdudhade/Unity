@@ -36,7 +36,9 @@ class JobworkPoPdfService {
                     ),
                     alignment: pw.Alignment.center,
                     child: pw.Text(
-                      po.isVmc ? 'PURCHASE ORDER' : 'M/G  JOBWORK PO',
+                      po.isVmc
+                          ? 'PURCHASE ORDER'
+                          : (po.isWireCut ? 'W/C  JOBWORK PO' : 'M/G  JOBWORK PO'),
                       style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, letterSpacing: 1),
                     ),
                   ),

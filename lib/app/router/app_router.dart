@@ -21,6 +21,9 @@ import 'package:unity/features/employee_dashboard/presentation/shell/employee_sh
 import 'package:unity/features/billing/presentation/screens/billing_dashboard_screen.dart';
 import 'package:unity/features/billing/presentation/screens/invoice_create_edit_screen.dart';
 import 'package:unity/features/billing/presentation/screens/invoice_details_screen.dart';
+import 'package:unity/features/billing/presentation/screens/quotation_list_screen.dart';
+import 'package:unity/features/billing/presentation/screens/quotation_create_edit_screen.dart';
+import 'package:unity/features/billing/presentation/screens/quotation_details_screen.dart';
 
 /// Listenable bridge allowing GoRouter to respond reactively to Riverpod auth state updates.
 class RouterNotifier extends ChangeNotifier {
@@ -182,6 +185,27 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) {
               final id = state.pathParameters['id'] ?? '';
               return InvoiceDetailsScreen(invoiceId: id);
+            },
+          ),
+          GoRoute(
+            path: RouteNames.adminQuotations,
+            name: RouteNames.adminQuotations,
+            builder: (context, state) => const QuotationListScreen(),
+          ),
+          GoRoute(
+            path: RouteNames.adminQuotationCreate,
+            name: RouteNames.adminQuotationCreate,
+            builder: (context, state) {
+              final editId = state.uri.queryParameters['editId'];
+              return QuotationCreateEditScreen(quotationId: editId);
+            },
+          ),
+          GoRoute(
+            path: RouteNames.adminQuotationDetails,
+            name: RouteNames.adminQuotationDetails,
+            builder: (context, state) {
+              final id = state.pathParameters['id'] ?? '';
+              return QuotationDetailsScreen(quotationId: id);
             },
           ),
           GoRoute(

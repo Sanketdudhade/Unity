@@ -41,9 +41,9 @@ class BomRepository {
     }
   }
 
-  /// Saves a newly imported or modified BOM.
-  /// Automatically manages versions, deactivates older active BOMs in a single batch transaction,
-  /// and updates the parent Product document metadata (hasBom, activeBomId, bomVersion, bomStatus, bomUpdatedAt).
+  /// Saves a newly imported or modified BOM atomically.
+  /// Uses a Firestore transaction on the parent Product doc so concurrent admins
+  /// cannot collide on version numbers or leave multiple active BOMs.
   Future<String> saveBom({
     required String orgId,
     required String productId,
@@ -53,64 +53,60 @@ class BomRepository {
     try {
       final bomsRef = firestore.collection(FirestorePaths.productBomsCollection(orgId, productId));
       final productRef = firestore.doc(FirestorePaths.productDoc(orgId, productId));
-
-      // 1. Determine next version number
-      final existingBoms = await bomsRef.get();
-      int maxVersion = 0;
-      for (final doc in existingBoms.docs) {
-        final ver = (doc.data()['version'] as num?)?.toInt() ?? 0;
-        if (ver > maxVersion) maxVersion = ver;
-      }
-      final newVersion = maxVersion + 1;
-
       final docRef = bom.id.isNotEmpty ? bomsRef.doc(bom.id) : bomsRef.doc();
       final bomId = docRef.id;
 
-      final batch = firestore.batch();
+      await firestore.runTransaction((transaction) async {
+        final productSnap = await transaction.get(productRef);
+        final productData = productSnap.data() ?? {};
+        final currentVersion = (productData['bomVersion'] as num?)?.toInt() ?? 0;
+        final previousActiveBomId = productData['activeBomId'] as String?;
+        final newVersion = currentVersion + 1;
 
-      // 2. If making this active, deactivate older active BOMs
-      if (makeActive) {
-        for (final doc in existingBoms.docs) {
-          if (doc.data()['isActive'] == true && doc.id != bomId) {
-            batch.update(doc.reference, {
-              'isActive': false,
-              'updatedAt': FieldValue.serverTimestamp(),
-            });
-          }
+        if (makeActive &&
+            previousActiveBomId != null &&
+            previousActiveBomId.isNotEmpty &&
+            previousActiveBomId != bomId) {
+          transaction.update(bomsRef.doc(previousActiveBomId), {
+            'isActive': false,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
         }
-      }
 
-      // 3. Prepare BOM model with final ID, version, timestamps
-      final preparedBom = bom.copyWith(
-        id: bomId,
-        version: newVersion,
-        isActive: makeActive,
-        uploadedAt: bom.uploadedAt ?? DateTime.now(),
-        updatedAt: DateTime.now(),
-      );
+        final preparedBom = bom.copyWith(
+          id: bomId,
+          version: newVersion,
+          isActive: makeActive,
+          uploadedAt: bom.uploadedAt ?? DateTime.now(),
+          updatedAt: DateTime.now(),
+        );
 
-      batch.set(docRef, preparedBom.toMap());
+        transaction.set(docRef, preparedBom.toMap());
 
-      // 4. Update Product model summary metadata
-      if (makeActive) {
-        batch.update(productRef, {
-          'hasBom': true,
-          'activeBomId': bomId,
-          'bomVersion': newVersion,
-          'bomStatus': 'ACTIVE',
-          'bomUpdatedAt': FieldValue.serverTimestamp(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-      }
+        if (makeActive) {
+          transaction.update(productRef, {
+            'hasBom': true,
+            'activeBomId': bomId,
+            'bomVersion': newVersion,
+            'bomStatus': 'ACTIVE',
+            'bomUpdatedAt': FieldValue.serverTimestamp(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        } else {
+          transaction.update(productRef, {
+            'bomVersion': newVersion,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        }
+      });
 
-      await batch.commit();
       return bomId;
     } on FirebaseException catch (e) {
       throw DatabaseException('Failed to save BOM: ${e.message}', code: e.code);
     }
   }
 
-  /// Sets a specific BOM as active and deactivates any other versions.
+  /// Sets a specific BOM as active and deactivates the previous active BOM atomically.
   Future<void> setActiveBom({
     required String orgId,
     required String productId,
@@ -119,37 +115,42 @@ class BomRepository {
     try {
       final bomsRef = firestore.collection(FirestorePaths.productBomsCollection(orgId, productId));
       final productRef = firestore.doc(FirestorePaths.productDoc(orgId, productId));
+      final targetRef = bomsRef.doc(bomId);
 
-      final existingBoms = await bomsRef.get();
-      final batch = firestore.batch();
+      await firestore.runTransaction((transaction) async {
+        final productSnap = await transaction.get(productRef);
+        final targetSnap = await transaction.get(targetRef);
+        if (!targetSnap.exists) {
+          throw const DatabaseException('Selected BOM version no longer exists.');
+        }
 
-      int targetVersion = 1;
+        final productData = productSnap.data() ?? {};
+        final previousActiveBomId = productData['activeBomId'] as String?;
+        final targetVersion = (targetSnap.data()?['version'] as num?)?.toInt() ?? 1;
 
-      for (final doc in existingBoms.docs) {
-        if (doc.id == bomId) {
-          targetVersion = (doc.data()['version'] as num?)?.toInt() ?? 1;
-          batch.update(doc.reference, {
-            'isActive': true,
-            'updatedAt': FieldValue.serverTimestamp(),
-          });
-        } else if (doc.data()['isActive'] == true) {
-          batch.update(doc.reference, {
+        if (previousActiveBomId != null &&
+            previousActiveBomId.isNotEmpty &&
+            previousActiveBomId != bomId) {
+          transaction.update(bomsRef.doc(previousActiveBomId), {
             'isActive': false,
             'updatedAt': FieldValue.serverTimestamp(),
           });
         }
-      }
 
-      batch.update(productRef, {
-        'hasBom': true,
-        'activeBomId': bomId,
-        'bomVersion': targetVersion,
-        'bomStatus': 'ACTIVE',
-        'bomUpdatedAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
+        transaction.update(targetRef, {
+          'isActive': true,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+
+        transaction.update(productRef, {
+          'hasBom': true,
+          'activeBomId': bomId,
+          'bomVersion': targetVersion,
+          'bomStatus': 'ACTIVE',
+          'bomUpdatedAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
       });
-
-      await batch.commit();
     } on FirebaseException catch (e) {
       throw DatabaseException('Failed to set active BOM: ${e.message}', code: e.code);
     }

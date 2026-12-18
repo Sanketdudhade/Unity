@@ -34,6 +34,8 @@ class EmployeeTopBar extends ConsumerWidget implements PreferredSizeWidget {
         return 'Material Consumption';
       case 4:
         return 'Floor Tickets & Support';
+      case 5:
+        return 'Work History';
       default:
         return 'Terminal';
     }

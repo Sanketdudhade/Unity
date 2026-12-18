@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:unity/app/theme/admin_theme_extension.dart';
@@ -224,12 +226,16 @@ class _BomMappingDialogState extends ConsumerState<BomMappingDialog>
     final materialsAsync = ref.watch(materialsStreamProvider);
     final materials = materialsAsync.value ?? [];
 
+    final sz = MediaQuery.sizeOf(context);
+    final isCompact = sz.width < 600;
+
     return Dialog(
+      insetPadding: EdgeInsets.symmetric(horizontal: isCompact ? 8 : 24, vertical: isCompact ? 12 : 24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Container(
-        width: 900,
-        height: 650,
-        padding: const EdgeInsets.all(20),
+        width: min(900.0, sz.width - (isCompact ? 16 : 48)),
+        height: min(650.0, sz.height - (isCompact ? 24 : 48)),
+        padding: EdgeInsets.all(isCompact ? 12 : 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -263,6 +269,8 @@ class _BomMappingDialogState extends ConsumerState<BomMappingDialog>
               controller: _tabController,
               labelColor: theme.colorScheme.primary,
               indicatorColor: theme.colorScheme.primary,
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
               tabs: [
                 Tab(text: 'Main Components (${_currentBom.mainComponents.length})'),
                 Tab(text: 'Standard Parts (${_currentBom.standardItems.length})'),
@@ -307,118 +315,26 @@ class _BomMappingDialogState extends ConsumerState<BomMappingDialog>
 
     return ListView.separated(
       itemCount: _currentBom.mainComponents.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final c = _currentBom.mainComponents[index];
-        final isMapped = c.isMapped;
-
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: isMapped ? Colors.green.withOpacity(0.4) : theme.colorScheme.outline,
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: tokens.primarySoft,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  c.detNo,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 11,
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 3,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      c.nameOfPart,
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                    ),
-                    Text(
-                      'Material: ${c.material} | Qty: ${c.qty}',
-                      style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 4,
-                child: isMapped
-                    ? Row(
-                        children: [
-                          Icon(Icons.check_circle_rounded, color: Colors.green[700], size: 16),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  c.inventoryMaterialName ?? '',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.green,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                Text(
-                                  'SKU: ${c.inventoryMaterialSku ?? '-'} (${c.mappingStatus.label})',
-                                  style: TextStyle(fontSize: 10, color: theme.colorScheme.onSurfaceVariant),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.close_rounded, size: 16),
-                            tooltip: 'Unmap',
-                            onPressed: () => _unmapComponent(c),
-                          ),
-                        ],
-                      )
-                    : Row(
-                        children: [
-                          Icon(Icons.warning_amber_rounded, color: Colors.orange[700], size: 16),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Unmapped',
-                            style: TextStyle(fontSize: 12, color: Colors.orange[700]),
-                          ),
-                        ],
-                      ),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.search_rounded, size: 14),
-                label: Text(isMapped ? 'Change' : 'Map Item'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  textStyle: const TextStyle(fontSize: 11),
-                ),
-                onPressed: () => _showMaterialPicker(
-                  context: context,
-                  title: 'Map "${c.nameOfPart}" to Inventory',
-                  materials: materials,
-                  onSelect: (mat) => _mapComponent(c, mat),
-                ),
-              ),
-            ],
+        return _buildMappingRow(
+          context: context,
+          tokens: tokens,
+          theme: theme,
+          detNo: c.detNo,
+          title: c.nameOfPart,
+          subtitle: 'Material: ${c.material} | Qty: ${c.qty}',
+          isMapped: c.isMapped,
+          inventoryName: c.inventoryMaterialName,
+          inventorySku: c.inventoryMaterialSku,
+          mappingLabel: c.mappingStatus.label,
+          onUnmap: () => _unmapComponent(c),
+          onPick: () => _showMaterialPicker(
+            context: context,
+            title: 'Map "${c.nameOfPart}" to Inventory',
+            materials: materials,
+            onSelect: (mat) => _mapComponent(c, mat),
           ),
         );
       },
@@ -432,121 +348,178 @@ class _BomMappingDialogState extends ConsumerState<BomMappingDialog>
 
     return ListView.separated(
       itemCount: _currentBom.standardItems.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final s = _currentBom.standardItems[index];
-        final isMapped = s.isMapped;
-
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: isMapped ? Colors.green.withOpacity(0.4) : theme.colorScheme.outline,
-            ),
+        return _buildMappingRow(
+          context: context,
+          tokens: tokens,
+          theme: theme,
+          detNo: s.detNo,
+          title: s.nameOfPart,
+          subtitle: 'Part Code: ${s.partCode} | Vendor: ${s.vendor} | Qty: ${s.qty}',
+          isMapped: s.isMapped,
+          inventoryName: s.inventoryMaterialName,
+          inventorySku: s.inventoryMaterialSku,
+          mappingLabel: s.mappingStatus.label,
+          onUnmap: () => _unmapStandardItem(s),
+          onPick: () => _showMaterialPicker(
+            context: context,
+            title: 'Map "${s.nameOfPart}" to Inventory',
+            materials: materials,
+            onSelect: (mat) => _mapStandardItem(s, mat),
           ),
-          child: Row(
+        );
+      },
+    );
+  }
+
+  Widget _buildMappingRow({
+    required BuildContext context,
+    required dynamic tokens,
+    required ThemeData theme,
+    required String detNo,
+    required String title,
+    required String subtitle,
+    required bool isMapped,
+    required String? inventoryName,
+    required String? inventorySku,
+    required String mappingLabel,
+    required VoidCallback onUnmap,
+    required VoidCallback onPick,
+  }) {
+    final detBadge = Container(
+      width: 32,
+      height: 32,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: tokens.primarySoft,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        detNo,
+        style: TextStyle(
+          fontWeight: FontWeight.bold,
+          fontSize: 11,
+          color: theme.colorScheme.primary,
+        ),
+      ),
+    );
+    final partInfo = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+        Text(
+          subtitle,
+          style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
+        ),
+      ],
+    );
+    final statusWidget = isMapped
+        ? Row(
             children: [
-              Container(
-                width: 32,
-                height: 32,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: tokens.primarySoft,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  s.detNo,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 11,
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
+              Icon(Icons.check_circle_rounded, color: Colors.green[700], size: 16),
+              const SizedBox(width: 6),
               Expanded(
-                flex: 3,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      s.nameOfPart,
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      inventoryName ?? '',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.green,
+                      ),
+                      overflow: TextOverflow.ellipsis,
                     ),
                     Text(
-                      'Part Code: ${s.partCode} | Vendor: ${s.vendor} | Qty: ${s.qty}',
-                      style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
+                      'SKU: ${inventorySku ?? '-'} ($mappingLabel)',
+                      style: TextStyle(fontSize: 10, color: theme.colorScheme.onSurfaceVariant),
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 4,
-                child: isMapped
-                    ? Row(
-                        children: [
-                          Icon(Icons.check_circle_rounded, color: Colors.green[700], size: 16),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  s.inventoryMaterialName ?? '',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.green,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                Text(
-                                  'SKU: ${s.inventoryMaterialSku ?? '-'} (${s.mappingStatus.label})',
-                                  style: TextStyle(fontSize: 10, color: theme.colorScheme.onSurfaceVariant),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.close_rounded, size: 16),
-                            tooltip: 'Unmap',
-                            onPressed: () => _unmapStandardItem(s),
-                          ),
-                        ],
-                      )
-                    : Row(
-                        children: [
-                          Icon(Icons.warning_amber_rounded, color: Colors.orange[700], size: 16),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Unmapped',
-                            style: TextStyle(fontSize: 12, color: Colors.orange[700]),
-                          ),
-                        ],
-                      ),
+              IconButton(
+                icon: const Icon(Icons.close_rounded, size: 16),
+                tooltip: 'Unmap',
+                onPressed: onUnmap,
               ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.search_rounded, size: 14),
-                label: Text(isMapped ? 'Change' : 'Map Item'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  textStyle: const TextStyle(fontSize: 11),
-                ),
-                onPressed: () => _showMaterialPicker(
-                  context: context,
-                  title: 'Map "${s.nameOfPart}" to Inventory',
-                  materials: materials,
-                  onSelect: (mat) => _mapStandardItem(s, mat),
+            ],
+          )
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.warning_amber_rounded, color: Colors.orange[700], size: 16),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  'Unmapped',
+                  style: TextStyle(fontSize: 12, color: Colors.orange[700]),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
-          ),
-        );
-      },
+          );
+    final actionBtn = OutlinedButton.icon(
+      icon: const Icon(Icons.search_rounded, size: 14),
+      label: Text(isMapped ? 'Change' : 'Map Item'),
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        textStyle: const TextStyle(fontSize: 11),
+      ),
+      onPressed: onPick,
+    );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: isMapped ? Colors.green.withValues(alpha: 0.4) : theme.colorScheme.outline,
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 540) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    detBadge,
+                    const SizedBox(width: 10),
+                    Expanded(child: partInfo),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: statusWidget),
+                    const SizedBox(width: 8),
+                    actionBtn,
+                  ],
+                ),
+              ],
+            );
+          }
+
+          return Row(
+            children: [
+              detBadge,
+              const SizedBox(width: 12),
+              Expanded(flex: 3, child: partInfo),
+              const SizedBox(width: 12),
+              Expanded(flex: 4, child: statusWidget),
+              const SizedBox(width: 8),
+              actionBtn,
+            ],
+          );
+        },
+      ),
     );
   }
 }

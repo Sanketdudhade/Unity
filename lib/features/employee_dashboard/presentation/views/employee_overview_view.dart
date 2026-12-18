@@ -28,7 +28,6 @@ class EmployeeOverviewView extends ConsumerWidget {
 
     final isSmallMobile = screenWidth < 360;
     final isMobile = screenWidth < 600;
-    final isTablet = screenWidth >= 600 && screenWidth < 1024;
 
     final metrics = ref.watch(employeeSummaryMetricsProvider);
     final stagesAsync = ref.watch(employeeAssignedProcessesStreamProvider);
@@ -42,7 +41,14 @@ class EmployeeOverviewView extends ConsumerWidget {
     final textPrimary = isDark ? const Color(0xFFE8EEF7) : const Color(0xFF0F172A);
     final textSecondary = isDark ? const Color(0xFFA6B6CB) : const Color(0xFF64748B);
 
-    // Active spotlight stage (first IN_PROGRESS stage, or first assigned stage)
+    // Active spotlight stage: prefer IN_PROGRESS, then an unlocked ASSIGNED/NOT_STARTED stage
+    bool isStageUnlocked(OrderProcessModel s) {
+      if (s.orderId.isEmpty) return true;
+      final siblings = ref.watch(orderProcessesStreamProvider(s.orderId)).value;
+      if (siblings == null || siblings.isEmpty) return true;
+      return s.isUnlocked({for (final p in siblings) p.sequence: p.status});
+    }
+
     OrderProcessModel? activeStage;
     for (final s in stages) {
       if (s.isInProgress) {
@@ -52,8 +58,11 @@ class EmployeeOverviewView extends ConsumerWidget {
     }
     if (activeStage == null && stages.isNotEmpty) {
       activeStage = stages.firstWhere(
-        (s) => s.status == 'ASSIGNED' || s.status == 'NOT_STARTED',
-        orElse: () => stages.first,
+        (s) => (s.isAssigned || s.isNotStarted) && isStageUnlocked(s),
+        orElse: () => stages.firstWhere(
+          (s) => s.isAssigned || s.isNotStarted,
+          orElse: () => stages.first,
+        ),
       );
     }
 
@@ -84,11 +93,14 @@ class EmployeeOverviewView extends ConsumerWidget {
             const SizedBox(height: 16),
 
             // 2. Performance Summary: 4 KPI Cards
-            GridView.count(
-              crossAxisCount: isSmallMobile ? 1 : (isMobile ? 2 : 4),
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: isSmallMobile ? 2.1 : (isMobile ? 1.35 : (isTablet ? 1.45 : 1.9)),
+            GridView(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: isSmallMobile ? 1 : (isMobile ? 2 : 4),
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                mainAxisExtent: (isSmallMobile ? 120.0 : (isMobile ? 126.0 : 134.0)) *
+                    MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.8),
+              ),
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               children: [
@@ -129,8 +141,7 @@ class EmployeeOverviewView extends ConsumerWidget {
                   icon: Icons.check_circle_outline_rounded,
                   accentColor: tokens.success,
                   onTap: () {
-                    ref.read(employeeTaskFilterProvider.notifier).state = 'Completed';
-                    ref.read(employeeSelectedTabProvider.notifier).state = 2;
+                    ref.read(employeeSelectedTabProvider.notifier).state = 5;
                   },
                   isLoading: allTasksAsync.isLoading,
                 ),
@@ -144,27 +155,32 @@ class EmployeeOverviewView extends ConsumerWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: activeStage.isInProgress ? const Color(0xFF2DD4BF) : const Color(0xFF0F766E),
-                          shape: BoxShape.circle,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: activeStage.isInProgress ? const Color(0xFF2DD4BF) : const Color(0xFF0F766E),
+                            shape: BoxShape.circle,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'CURRENT STATION FOCUS',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: textSecondary,
-                          letterSpacing: 0.6,
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'CURRENT STATION FOCUS',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: textSecondary,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   TextButton.icon(
                     onPressed: () => ref.read(employeeSelectedTabProvider.notifier).state = 1,
@@ -192,37 +208,42 @@ class EmployeeOverviewView extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    const Icon(Icons.precision_manufacturing_rounded, size: 18, color: Color(0xFF0F766E)),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Station Queue',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: textPrimary,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: stages.isNotEmpty
-                            ? const Color(0xFF0F766E).withValues(alpha: 0.15)
-                            : (isDark ? const Color(0xFF1E2B41) : const Color(0xFFF1F5F9)),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '${stages.length}',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: stages.isNotEmpty ? const Color(0xFF0F766E) : textSecondary,
+                Expanded(
+                  child: Row(
+                    children: [
+                      const Icon(Icons.precision_manufacturing_rounded, size: 18, color: Color(0xFF0F766E)),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'Station Queue',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: textPrimary,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: stages.isNotEmpty
+                              ? const Color(0xFF0F766E).withValues(alpha: 0.15)
+                              : (isDark ? const Color(0xFF1E2B41) : const Color(0xFFF1F5F9)),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '${stages.length}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: stages.isNotEmpty ? const Color(0xFF0F766E) : textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 TextButton(
                   onPressed: () => ref.read(employeeSelectedTabProvider.notifier).state = 1,
@@ -283,37 +304,42 @@ class EmployeeOverviewView extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    const Icon(Icons.assignment_ind_outlined, size: 18, color: Color(0xFF2563EB)),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Assigned Floor Tasks',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: textPrimary,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: myTasks.isNotEmpty
-                            ? const Color(0xFF2563EB).withValues(alpha: 0.15)
-                            : (isDark ? const Color(0xFF1E2B41) : const Color(0xFFF1F5F9)),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '${myTasks.length}',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: myTasks.isNotEmpty ? const Color(0xFF2563EB) : textSecondary,
+                Expanded(
+                  child: Row(
+                    children: [
+                      const Icon(Icons.assignment_ind_outlined, size: 18, color: Color(0xFF2563EB)),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'Assigned Floor Tasks',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: textPrimary,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: myTasks.isNotEmpty
+                              ? const Color(0xFF2563EB).withValues(alpha: 0.15)
+                              : (isDark ? const Color(0xFF1E2B41) : const Color(0xFFF1F5F9)),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '${myTasks.length}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: myTasks.isNotEmpty ? const Color(0xFF2563EB) : textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 TextButton(
                   onPressed: () => ref.read(employeeSelectedTabProvider.notifier).state = 2,

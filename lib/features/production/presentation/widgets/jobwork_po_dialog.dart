@@ -47,8 +47,14 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
   bool _isSaving = false;
   JobworkPoModel? _editingPo;
 
-  bool get isVmc =>
-      widget.process.name.toUpperCase().contains('VMC') || widget.process.sequence == 9;
+  bool get isVmc => widget.process.name.toUpperCase().contains('VMC');
+  bool get isWireCut {
+    final u = widget.process.name.toUpperCase();
+    return u.contains('W/C') || u.contains('WIRE CUT');
+  }
+
+  String get _poType => isVmc ? 'VMC' : (isWireCut ? 'W_C' : 'M_G');
+  String get _stageShortLabel => isVmc ? 'VMC' : (isWireCut ? 'W/C' : 'M/G');
 
   // Header controllers
   final _poNumberCtrl = TextEditingController();
@@ -194,26 +200,29 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
       builder: (ctx) => StatefulBuilder(
         builder: (context, setPickerState) {
           return AlertDialog(
+            insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
             title: Row(
               children: [
                 const Icon(Icons.playlist_add_check_rounded, color: Color(0xFF0F766E)),
                 const SizedBox(width: 8),
-                Text('Select BOM Components (${components.length})', style: const TextStyle(fontSize: 16)),
+                Expanded(
+                  child: Text('Select BOM Components (${components.length})', style: const TextStyle(fontSize: 16)),
+                ),
               ],
             ),
             content: SizedBox(
-              width: 580,
-              height: 420,
+              width: min(580.0, MediaQuery.sizeOf(context).width - 48),
+              height: min(420.0, MediaQuery.sizeOf(context).height - 140),
               child: Column(
                 children: [
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        isVmc
-                            ? 'Select components for VMC Purchase Order:'
-                            : 'Select components to add to M/G Jobwork PO:',
-                        style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                      Expanded(
+                        child: Text(
+                          'Select components for $_stageShortLabel Jobwork PO:',
+                          style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                        ),
                       ),
                       TextButton(
                         onPressed: () {
@@ -387,7 +396,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
         orderNumber: widget.order.orderNumber,
         productName: widget.order.productName,
         processId: widget.process.id,
-        poType: isVmc ? 'VMC' : 'M_G',
+        poType: _poType,
         date: _selectedDate,
         deliveryNote: _deliveryNoteCtrl.text.trim(),
         suppliersRef: _suppliersRefCtrl.text.trim(),
@@ -431,7 +440,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
       });
 
       messenger.showSnackBar(
-        SnackBar(content: Text('${isVmc ? "VMC" : "M/G Jobwork"} PO "$poNum" saved successfully!')),
+        SnackBar(content: Text('$_stageShortLabel Jobwork PO "$poNum" saved successfully!')),
       );
     } catch (e) {
       setState(() => _isSaving = false);
@@ -445,11 +454,11 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
     try {
       final bytes = JobworkPoExcelService.generateXlsx(po);
       final cleanNum = po.poNumber.replaceAll('/', '_');
-      final prefix = po.isVmc ? 'VMC_PO' : 'Jobwork_PO';
+      final prefix = po.isVmc ? 'VMC_PO' : (po.isWireCut ? 'WC_Jobwork_PO' : 'Jobwork_PO');
       final fileName = '${prefix}_$cleanNum.xlsx';
 
       final saved = await FilePicker.saveFile(
-        dialogTitle: 'Save ${po.isVmc ? "VMC" : "Jobwork"} PO Excel (.xlsx)',
+        dialogTitle: 'Save ${po.isVmc ? "VMC" : (po.isWireCut ? "W/C Jobwork" : "Jobwork")} PO Excel (.xlsx)',
         fileName: fileName,
         bytes: bytes,
       );
@@ -473,13 +482,18 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final user = ref.watch(authStateProvider).user;
-    final orgId = user?.organizationId ?? 'org_unity_001';
+    final orgId = user?.organizationId ?? '';
     final isAdmin = user?.role.isAdmin ?? false;
 
     final products = ref.watch(productsStreamProvider).value ?? [];
     final target = widget.order.productName.trim().toLowerCase();
+    final baseTarget = ProductionOrder.baseProductName(widget.order.productName).toLowerCase();
     final matchingProduct = products.firstWhere(
-      (p) => p.name.trim().toLowerCase() == target || p.partCode.trim().toLowerCase() == target,
+      (p) {
+        final n = p.name.trim().toLowerCase();
+        final c = p.partCode.trim().toLowerCase();
+        return n == target || c == target || n == baseTarget || c == baseTarget;
+      },
       orElse: () => ProductModel(
         id: widget.order.productName.trim().replaceAll(RegExp(r'\s+'), '_'),
         partCode: widget.order.productName.trim(),
@@ -492,17 +506,21 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
     final allPos = posAsync.value ?? [];
     // Filter to show POs matching this stage / type
     final pos = allPos
-        .where((p) => p.processId == widget.process.id || (isVmc ? p.isVmc : !p.isVmc))
+        .where((p) => p.processId == widget.process.id || p.poType == _poType)
         .toList();
 
     final screenWidth = MediaQuery.sizeOf(context).width;
     final screenHeight = MediaQuery.sizeOf(context).height;
     final isMobile = screenWidth < 700;
 
-    final badgeColor = isVmc ? const Color(0xFF0F766E) : const Color(0xFFEA580C);
+    final badgeColor = isVmc
+        ? const Color(0xFF0F766E)
+        : (isWireCut ? const Color(0xFF7C3AED) : const Color(0xFFEA580C));
     final titleText = isVmc
-        ? 'VMC Purchase Order (Vertical Machining Centre)'
-        : 'M/G Jobwork Purchase Order (Milling & Grinding)';
+        ? 'VMC Jobwork Purchase Order (Vertical Machining Centre)'
+        : (isWireCut
+            ? 'W/C Jobwork Purchase Order (Wire Cutting)'
+            : 'M/G Jobwork Purchase Order (Milling & Grinding)');
 
     return Dialog(
       insetPadding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 32, vertical: isMobile ? 16 : 24),
@@ -510,63 +528,81 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
       backgroundColor: theme.colorScheme.surface,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: 960,
+          maxWidth: min(1140.0, screenWidth - 24),
           maxHeight: min(850.0, screenHeight - 32),
         ),
         child: Column(
           children: [
             // Top Bar
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 20, vertical: isMobile ? 10 : 14),
               decoration: BoxDecoration(
                 color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
                 border: Border(bottom: BorderSide(color: theme.colorScheme.outlineVariant)),
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: badgeColor,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text('Step ${widget.process.sequence}',
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          titleText,
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                          overflow: TextOverflow.ellipsis,
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: badgeColor,
+                          borderRadius: BorderRadius.circular(8),
                         ),
-                        Text(
-                          '${widget.order.orderNumber} • ${widget.order.productName} • Jobwork Supplier Contract',
-                          style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
-                          overflow: TextOverflow.ellipsis,
+                        child: Text('Step ${widget.process.sequence}',
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              titleText,
+                              style: TextStyle(fontSize: isMobile ? 14 : 16, fontWeight: FontWeight.w700),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              '${widget.order.orderNumber} • ${widget.order.productName} • Jobwork Supplier Contract',
+                              style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
                         ),
+                      ),
+                      if (!isMobile && !_isCreating && isAdmin) ...[
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF0F766E),
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: Text('Create $_stageShortLabel PO'),
+                          onPressed: () => _startCreateNewPo(),
+                        ),
+                        const SizedBox(width: 8),
                       ],
-                    ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ],
                   ),
-                  if (!_isCreating && isAdmin)
+                  if (isMobile && !_isCreating && isAdmin) ...[
+                    const SizedBox(height: 8),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF0F766E),
                         foregroundColor: Colors.white,
                       ),
                       icon: const Icon(Icons.add_rounded, size: 18),
-                      label: Text(isVmc ? 'Create VMC PO' : 'Create New PO'),
+                      label: Text('Create $_stageShortLabel PO'),
                       onPressed: () => _startCreateNewPo(),
                     ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => Navigator.pop(context),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -602,16 +638,12 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
               Icon(Icons.receipt_long_outlined, size: 54, color: theme.colorScheme.onSurfaceVariant),
               const SizedBox(height: 16),
               Text(
-                isVmc
-                    ? 'No VMC Purchase Orders Created Yet'
-                    : 'No M/G Jobwork Purchase Orders Created Yet',
+                'No $_stageShortLabel Jobwork Purchase Orders Created Yet',
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
               Text(
-                isVmc
-                    ? 'Generate a Purchase Order for VMC by selecting components from product BOM.'
-                    : 'Generate a jobwork PO for Milling & Grinding by selecting components from product BOM.',
+                'Generate a jobwork PO for $_stageShortLabel by selecting components from product BOM.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
               ),
@@ -624,7 +656,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                   ),
                   icon: const Icon(Icons.add_rounded),
-                  label: Text(isVmc ? 'Create VMC PO Now' : 'Create M/G Jobwork PO Now'),
+                  label: Text('Create $_stageShortLabel Jobwork PO Now'),
                   onPressed: () => _startCreateNewPo(),
                 ),
             ],
@@ -641,107 +673,137 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
         final po = pos[i];
         final dateFormat = DateFormat('yyyy-MM-dd');
 
+        final isNarrow = MediaQuery.sizeOf(context).width < 700;
+        final leadingIcon = Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0F766E).withValues(alpha: 0.12),
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(Icons.request_quote_rounded, color: Color(0xFF0F766E), size: 24),
+        );
+        final detailsColumn = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('PO No: ${po.poNumber}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.green.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(po.status, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.green)),
+                ),
+                if (po.isVmc || po.isWireCut)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: (po.isWireCut ? Colors.purple : Colors.blue).withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      po.isWireCut ? 'W/C' : 'VMC',
+                      style: TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                        color: po.isWireCut ? Colors.purple : Colors.blue,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Vendor: ${po.vendorName} • Dated: ${dateFormat.format(po.date)} • Terms: ${po.paymentTerms}',
+              style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+            ),
+            Text(
+              '${po.items.length} Component Items • Total NOS: ${po.totalNos} • Amount: Rs. ${po.subTotal.toStringAsFixed(2)}',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          ],
+        );
+        final poActions = Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            OutlinedButton.icon(
+              icon: const Icon(Icons.print_rounded, size: 16),
+              label: const Text('Print / PDF'),
+              onPressed: () => JobworkPoPdfService.printPo(po),
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.table_chart_rounded, size: 16),
+              label: const Text('Excel'),
+              onPressed: () => _handleExportExcel(po),
+            ),
+            if (isAdmin)
+              IconButton(
+                tooltip: 'Delete PO',
+                icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
+                onPressed: () async {
+                  final confirm = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Delete Purchase Order?'),
+                      content: Text('Are you sure you want to delete PO ${po.poNumber}?'),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('Delete', style: TextStyle(color: Colors.white)),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirm == true) {
+                    await ref.read(productionRepositoryProvider).deleteJobworkPo(orgId, po.id);
+                    ref.invalidate(jobworkPosStreamProvider(widget.order.id));
+                  }
+                },
+              ),
+          ],
+        );
+
         return Container(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(isNarrow ? 12 : 16),
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF1E293B) : Colors.white,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: theme.colorScheme.outlineVariant),
           ),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0F766E).withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.request_quote_rounded, color: Color(0xFF0F766E), size: 24),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
+          child: isNarrow
+              ? Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('PO No: ${po.poNumber}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Colors.green.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(po.status, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.green)),
-                        ),
-                        if (po.isVmc) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: Colors.blue.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: const Text('VMC', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.blue)),
-                          ),
-                        ],
+                        leadingIcon,
+                        const SizedBox(width: 12),
+                        Expanded(child: detailsColumn),
                       ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Vendor: ${po.vendorName} • Dated: ${dateFormat.format(po.date)} • Terms: ${po.paymentTerms}',
-                      style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
-                    ),
-                    Text(
-                      '${po.items.length} Component Items • Total NOS: ${po.totalNos} • Amount: Rs. ${po.subTotal.toStringAsFixed(2)}',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                    ),
+                    const SizedBox(height: 10),
+                    poActions,
+                  ],
+                )
+              : Row(
+                  children: [
+                    leadingIcon,
+                    const SizedBox(width: 14),
+                    Expanded(child: detailsColumn),
+                    const SizedBox(width: 12),
+                    poActions,
                   ],
                 ),
-              ),
-              const SizedBox(width: 12),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.print_rounded, size: 16),
-                label: const Text('Print / PDF'),
-                onPressed: () => JobworkPoPdfService.printPo(po),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.table_chart_rounded, size: 16),
-                label: const Text('Excel'),
-                onPressed: () => _handleExportExcel(po),
-              ),
-              if (isAdmin) ...[
-                const SizedBox(width: 8),
-                IconButton(
-                  tooltip: 'Delete PO',
-                  icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
-                  onPressed: () async {
-                    final confirm = await showDialog<bool>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: const Text('Delete Purchase Order?'),
-                        content: Text('Are you sure you want to delete PO ${po.poNumber}?'),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-                            onPressed: () => Navigator.pop(ctx, true),
-                            child: const Text('Delete', style: TextStyle(color: Colors.white)),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (confirm == true) {
-                      await ref.read(productionRepositoryProvider).deleteJobworkPo(orgId, po.id);
-                      ref.invalidate(jobworkPosStreamProvider(widget.order.id));
-                    }
-                  },
-                ),
-              ],
-            ],
-          ),
         );
       },
     );
@@ -780,7 +842,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                 icon: _isSaving
                     ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                     : const Icon(Icons.check_rounded),
-                label: Text(_isSaving ? 'Saving...' : (isVmc ? 'Save & Issue VMC PO' : 'Save & Issue M/G Jobwork PO')),
+                label: Text(_isSaving ? 'Saving...' : 'Save & Issue $_stageShortLabel Jobwork PO'),
               ),
             ],
           ),
@@ -1083,7 +1145,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                 icon: _isSaving
                     ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                     : const Icon(Icons.check_circle_rounded),
-                label: Text(_isSaving ? 'Saving...' : (isVmc ? 'Save & Issue VMC PO' : 'Save & Issue M/G Jobwork PO')),
+                label: Text(_isSaving ? 'Saving...' : 'Save & Issue $_stageShortLabel Jobwork PO'),
               ),
             ],
           ),
@@ -1092,14 +1154,19 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
     );
   }
 
+  static const InputDecoration _cellInputDecoration = InputDecoration(
+    isDense: true,
+    contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+  );
+
   /// Builds the table for VMC Purchase Orders:
   /// SR NO | Description of Goods | HSN CODE | Quantity NOS | Rate | per | Amount | Actions
   Widget _buildVmcDataTable(bool isDark) {
     return DataTable(
-      columnSpacing: 14,
+      columnSpacing: 12,
       headingRowHeight: 40,
-      dataRowMinHeight: 48,
-      dataRowMaxHeight: 56,
+      dataRowMinHeight: 50,
+      dataRowMaxHeight: 58,
       headingRowColor: WidgetStateProperty.all(isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
       columns: const [
         DataColumn(label: Text('#', style: TextStyle(fontWeight: FontWeight.bold))),
@@ -1123,7 +1190,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                 width: 260,
                 child: TextFormField(
                   initialValue: it.description,
-                  decoration: const InputDecoration(isDense: true, border: InputBorder.none),
+                  decoration: _cellInputDecoration,
                   style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                   onChanged: (val) {
                     _items[idx] = it.copyWith(description: val);
@@ -1133,22 +1200,22 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             ),
             DataCell(
               SizedBox(
-                width: 80,
+                width: 96,
                 child: TextFormField(
                   initialValue: it.hsnCode.isNotEmpty ? it.hsnCode : '998898',
-                  decoration: const InputDecoration(isDense: true, border: InputBorder.none),
-                  style: const TextStyle(fontSize: 12),
+                  decoration: _cellInputDecoration,
+                  style: const TextStyle(fontSize: 12.5),
                   onChanged: (val) => _items[idx] = it.copyWith(hsnCode: val),
                 ),
               ),
             ),
             DataCell(
               SizedBox(
-                width: 60,
+                width: 82,
                 child: TextFormField(
                   initialValue: it.nos.toString(),
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(isDense: true, border: InputBorder.none),
+                  decoration: _cellInputDecoration,
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                   onChanged: (val) {
                     final n = int.tryParse(val) ?? 1;
@@ -1161,11 +1228,11 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             ),
             DataCell(
               SizedBox(
-                width: 70,
+                width: 92,
                 child: TextFormField(
                   initialValue: it.rate > 0 ? it.rate.toStringAsFixed(0) : '0',
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(isDense: true, border: InputBorder.none),
+                  decoration: _cellInputDecoration,
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                   onChanged: (val) {
                     final r = double.tryParse(val) ?? 0.0;
@@ -1178,11 +1245,11 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             ),
             DataCell(
               SizedBox(
-                width: 50,
+                width: 72,
                 child: TextFormField(
                   initialValue: it.per.isNotEmpty ? it.per : 'NOS',
-                  decoration: const InputDecoration(isDense: true, border: InputBorder.none),
-                  style: const TextStyle(fontSize: 12),
+                  decoration: _cellInputDecoration,
+                  style: const TextStyle(fontSize: 12.5),
                   onChanged: (val) => _items[idx] = it.copyWith(per: val),
                 ),
               ),
@@ -1210,14 +1277,14 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
     );
   }
 
-  /// Builds the table for M/G Purchase Orders:
+  /// Builds the table for M/G & W/C Purchase Orders:
   /// SR NO | DESCRIPTION | THK | WIDTH | LENGTH | GRADE | NOS | MILLING | GRINDING | RATE | TOTAL
   Widget _buildMgDataTable(bool isDark) {
     return DataTable(
       columnSpacing: 12,
       headingRowHeight: 40,
-      dataRowMinHeight: 48,
-      dataRowMaxHeight: 56,
+      dataRowMinHeight: 50,
+      dataRowMaxHeight: 58,
       headingRowColor: WidgetStateProperty.all(isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
       columns: const [
         DataColumn(label: Text('#', style: TextStyle(fontWeight: FontWeight.bold))),
@@ -1242,11 +1309,11 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             DataCell(Text('${it.srNo}', style: const TextStyle(fontWeight: FontWeight.bold))),
             DataCell(
               SizedBox(
-                width: 140,
+                width: 170,
                 child: TextFormField(
                   initialValue: it.description,
-                  decoration: const InputDecoration(isDense: true, border: InputBorder.none),
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+                  decoration: _cellInputDecoration,
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
                   onChanged: (val) {
                     _items[idx] = it.copyWith(description: val);
                   },
@@ -1255,56 +1322,56 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             ),
             DataCell(
               SizedBox(
-                width: 50,
+                width: 78,
                 child: TextFormField(
                   initialValue: it.thk,
-                  decoration: const InputDecoration(isDense: true, border: InputBorder.none),
-                  style: const TextStyle(fontSize: 12),
+                  decoration: _cellInputDecoration,
+                  style: const TextStyle(fontSize: 12.5),
                   onChanged: (val) => _items[idx] = it.copyWith(thk: val),
                 ),
               ),
             ),
             DataCell(
               SizedBox(
-                width: 50,
+                width: 78,
                 child: TextFormField(
                   initialValue: it.width,
-                  decoration: const InputDecoration(isDense: true, border: InputBorder.none),
-                  style: const TextStyle(fontSize: 12),
+                  decoration: _cellInputDecoration,
+                  style: const TextStyle(fontSize: 12.5),
                   onChanged: (val) => _items[idx] = it.copyWith(width: val),
                 ),
               ),
             ),
             DataCell(
               SizedBox(
-                width: 50,
+                width: 78,
                 child: TextFormField(
                   initialValue: it.length,
-                  decoration: const InputDecoration(isDense: true, border: InputBorder.none),
-                  style: const TextStyle(fontSize: 12),
+                  decoration: _cellInputDecoration,
+                  style: const TextStyle(fontSize: 12.5),
                   onChanged: (val) => _items[idx] = it.copyWith(length: val),
                 ),
               ),
             ),
             DataCell(
               SizedBox(
-                width: 60,
+                width: 82,
                 child: TextFormField(
                   initialValue: it.grade,
-                  decoration: const InputDecoration(isDense: true, border: InputBorder.none),
-                  style: const TextStyle(fontSize: 12),
+                  decoration: _cellInputDecoration,
+                  style: const TextStyle(fontSize: 12.5),
                   onChanged: (val) => _items[idx] = it.copyWith(grade: val),
                 ),
               ),
             ),
             DataCell(
               SizedBox(
-                width: 45,
+                width: 76,
                 child: TextFormField(
                   initialValue: it.nos.toString(),
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(isDense: true, border: InputBorder.none),
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  decoration: _cellInputDecoration,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
                   onChanged: (val) {
                     final n = int.tryParse(val) ?? 1;
                     setState(() {
@@ -1316,12 +1383,12 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             ),
             DataCell(
               SizedBox(
-                width: 55,
+                width: 82,
                 child: TextFormField(
                   initialValue: it.milling > 0 ? it.milling.toStringAsFixed(1) : '',
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(isDense: true, border: InputBorder.none),
-                  style: const TextStyle(fontSize: 12),
+                  decoration: _cellInputDecoration,
+                  style: const TextStyle(fontSize: 12.5),
                   onChanged: (val) {
                     final m = double.tryParse(val) ?? 0.0;
                     _items[idx] = it.copyWith(milling: m);
@@ -1331,12 +1398,12 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             ),
             DataCell(
               SizedBox(
-                width: 55,
+                width: 82,
                 child: TextFormField(
                   initialValue: it.grinding > 0 ? it.grinding.toStringAsFixed(1) : '',
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(isDense: true, border: InputBorder.none),
-                  style: const TextStyle(fontSize: 12),
+                  decoration: _cellInputDecoration,
+                  style: const TextStyle(fontSize: 12.5),
                   onChanged: (val) {
                     final g = double.tryParse(val) ?? 0.0;
                     _items[idx] = it.copyWith(grinding: g);
@@ -1346,12 +1413,12 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             ),
             DataCell(
               SizedBox(
-                width: 60,
+                width: 88,
                 child: TextFormField(
                   initialValue: it.rate > 0 ? it.rate.toStringAsFixed(1) : '',
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(isDense: true, border: InputBorder.none),
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  decoration: _cellInputDecoration,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
                   onChanged: (val) {
                     final r = double.tryParse(val) ?? 0.0;
                     setState(() {

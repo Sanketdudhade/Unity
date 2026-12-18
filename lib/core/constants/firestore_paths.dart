@@ -105,12 +105,15 @@ class FirestorePaths {
 
   // Billing & GST Invoices (Admin Only)
   static const String invoices = 'invoices';
+  static const String quotations = 'quotations';
   static const String invoiceCounters = 'invoiceCounters';
   static const String customers = 'customers';
   static const String billingConfig = 'billingConfig';
 
   static String invoicesCollection(String orgId) =>
       '${organizationDoc(orgId)}/invoices';
+  static String quotationsCollection(String orgId) =>
+      '${organizationDoc(orgId)}/quotations';
   static String invoiceDoc(String orgId, String invoiceId) =>
       '${invoicesCollection(orgId)}/$invoiceId';
   static String invoicePaymentsCollection(String orgId, String invoiceId) =>

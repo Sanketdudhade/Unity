@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:unity/app/theme/admin_theme_extension.dart';
+import 'package:unity/core/errors/error_handler.dart';
+import 'package:unity/core/utils/date_utils.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/production/data/models/order_process_model.dart';
 import 'package:unity/features/production/data/models/production_order_model.dart';
@@ -57,9 +59,11 @@ class AssignedStageCard extends ConsumerWidget {
     final statusColor = _getStatusColor(context, stage.status);
 
     final isRework = stage.status == 'REWORK_REQUIRED';
+    final isOverdue = stage.isOverdue();
     final isInProgress = stage.isInProgress;
+    final effectiveStatusColor = isOverdue ? tokens.danger : statusColor;
 
-    final cardBorder = isRework
+    final cardBorder = (isRework || isOverdue)
         ? tokens.danger
         : (isInProgress
             ? statusColor.withValues(alpha: 0.6)
@@ -82,6 +86,16 @@ class AssignedStageCard extends ConsumerWidget {
         ? (stage.completedQty / stage.targetQty).clamp(0.0, 1.0)
         : 0.0;
 
+    final effectiveOrderId = stage.orderId.isNotEmpty ? stage.orderId : targetOrder.id;
+    final siblingProcesses = effectiveOrderId.isNotEmpty
+        ? (ref.watch(orderProcessesStreamProvider(effectiveOrderId)).value ?? const <OrderProcessModel>[])
+        : const <OrderProcessModel>[];
+    final stepStatusMap = {for (final p in siblingProcesses) p.sequence: p.status};
+    final isUnlocked = siblingProcesses.isEmpty || stage.isUnlocked(stepStatusMap);
+    final pendingPrereqs = siblingProcesses
+        .where((p) => stage.dependsOnStepSequence.contains(p.sequence) && !p.isCompleted)
+        .toList();
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: EdgeInsets.all(isMobile ? 12 : 16),
@@ -90,7 +104,7 @@ class AssignedStageCard extends ConsumerWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: cardBorder,
-          width: (isInProgress || isRework) ? 1.5 : 1.0,
+          width: (isInProgress || isRework || isOverdue) ? 1.5 : 1.0,
         ),
         boxShadow: [
           BoxShadow(
@@ -104,53 +118,65 @@ class AssignedStageCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // 1. Step Sequence, Stage Title, and Status Badge
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0F766E),
-                  borderRadius: BorderRadius.circular(6),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F766E),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        'Step ${stage.sequence}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        stage.name,
+                        style: TextStyle(
+                          fontSize: isMobile ? 14 : 15,
+                          fontWeight: FontWeight.w700,
+                          color: textPrimary,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
                 ),
-                child: Text(
-                  'Step ${stage.sequence}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: effectiveStatusColor.withValues(alpha: isDark ? 0.2 : 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: effectiveStatusColor.withValues(alpha: 0.3)),
+                  ),
+                  child: Text(
+                    isOverdue ? '${stage.status.replaceAll('_', ' ')} • OVERDUE' : stage.status.replaceAll('_', ' '),
+                    style: TextStyle(
+                      color: effectiveStatusColor,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  stage.name,
-                  style: TextStyle(
-                    fontSize: isMobile ? 14 : 15,
-                    fontWeight: FontWeight.w700,
-                    color: textPrimary,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: isDark ? 0.2 : 0.12),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: statusColor.withValues(alpha: 0.3)),
-                ),
-                child: Text(
-                  stage.status.replaceAll('_', ' '),
-                  style: TextStyle(
-                    color: statusColor,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
 
           const SizedBox(height: 8),
@@ -174,20 +200,62 @@ class AssignedStageCard extends ConsumerWidget {
             ],
           ),
 
+          if (stage.plannedStartDate != null || stage.plannedEndDate != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Allotted: ${FactoryDateUtils.formatFactoryDate(stage.plannedStartDate)} → ${FactoryDateUtils.formatFactoryDate(stage.plannedEndDate)}'
+              '${isOverdue ? ' (Past Deadline)' : ''}',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: isOverdue ? tokens.danger : const Color(0xFF0F766E),
+              ),
+            ),
+          ],
+
+          if (stage.startedAt != null || stage.effectiveCompletedAt != null) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                if (stage.startedAt != null)
+                  Text(
+                    'Started: ${FactoryDateUtils.formatFactoryDateTime(stage.startedAt)}',
+                    style: TextStyle(fontSize: 11, color: textSecondary, fontWeight: FontWeight.w500),
+                  ),
+                if (stage.effectiveCompletedAt != null)
+                  Text(
+                    'Completed: ${FactoryDateUtils.formatFactoryDateTime(stage.effectiveCompletedAt)}',
+                    style: TextStyle(fontSize: 11, color: tokens.success, fontWeight: FontWeight.w600),
+                  ),
+                if (stage.workDuration != null)
+                  Text(
+                    'Duration: ${FactoryDateUtils.formatDuration(stage.workDuration)}',
+                    style: TextStyle(fontSize: 11, color: tokens.info, fontWeight: FontWeight.w700),
+                  ),
+              ],
+            ),
+          ],
+
           const SizedBox(height: 10),
 
           // 3. Output Progress: Completed vs Target
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Progress: ${stage.completedQty} / ${stage.targetQty} ${targetOrder.unit}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: textPrimary,
+              Expanded(
+                child: Text(
+                  'Progress: ${stage.completedQty} / ${stage.targetQty} ${targetOrder.unit}',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: textPrimary,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
                 '${(pct * 100).toStringAsFixed(0)}%',
                 style: TextStyle(
@@ -238,6 +306,37 @@ class AssignedStageCard extends ConsumerWidget {
             ),
           ],
 
+          // 4a. Sequential Prerequisite Lock Banner
+          if (!isUnlocked && (stage.isNotStarted || stage.isAssigned || stage.isBlocked)) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: tokens.warning.withValues(alpha: isDark ? 0.16 : 0.1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: tokens.warning.withValues(alpha: 0.35)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.lock_outline_rounded, size: 15, color: tokens.warning),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      pendingPrereqs.isNotEmpty
+                          ? 'Locked: Waiting for ${pendingPrereqs.map((p) => 'Step ${p.sequence} (${p.name})').join(', ')} approval'
+                          : 'Locked: Waiting for prerequisite stage approval',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: tokens.warning,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
           // 4b. Allocated Sub-Processes (Steps 4 to 11)
           if (stage.subProcesses.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -255,11 +354,13 @@ class AssignedStageCard extends ConsumerWidget {
                     children: [
                       const Icon(Icons.account_tree_rounded, size: 15, color: Color(0xFF6366F1)),
                       const SizedBox(width: 6),
-                      Text(
-                        'Allocated Sub-Processes (${stage.subProcesses.length})',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      Expanded(
+                        child: Text(
+                          'Allocated Sub-Processes (${stage.subProcesses.length})',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                      const Spacer(),
                       TextButton(
                         style: TextButton.styleFrom(
                           visualDensity: VisualDensity.compact,
@@ -294,20 +395,28 @@ class AssignedStageCard extends ConsumerWidget {
                               : (isDark ? const Color(0xFF304155) : const Color(0xFFE2E8F0)),
                         ),
                       ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          spacing: 10,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                Row(
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
                                     Text(
                                       sp.title,
                                       style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                                     ),
-                                    if (isMySubProcess) ...[
-                                      const SizedBox(width: 6),
+                                    if (isMySubProcess)
                                       Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                                         decoration: BoxDecoration(
@@ -316,7 +425,6 @@ class AssignedStageCard extends ConsumerWidget {
                                         ),
                                         child: const Text('You', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Colors.green)),
                                       ),
-                                    ],
                                   ],
                                 ),
                                 Text(
@@ -325,66 +433,70 @@ class AssignedStageCard extends ConsumerWidget {
                                 ),
                               ],
                             ),
-                          ),
-                          if (isMySubProcess || (user?.role.isAdmin ?? false)) ...[
-                            if (sp.isNotStarted || sp.status == 'ASSIGNED')
-                              ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF0F766E),
-                                  foregroundColor: Colors.white,
-                                  visualDensity: VisualDensity.compact,
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                ),
-                                icon: const Icon(Icons.play_arrow_rounded, size: 14),
-                                label: const Text('Start Working', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                                onPressed: () async {
-                                  try {
-                                    await ref.read(productionRepositoryProvider).updateSubProcessStatus(
-                                          orgId: user?.organizationId ?? '',
-                                          orderId: stage.orderId.isNotEmpty ? stage.orderId : targetOrder.id,
-                                          processId: stage.id,
-                                          subProcessId: sp.id,
-                                          newStatus: 'IN_PROGRESS',
+                            if (isMySubProcess || (user?.role.isAdmin ?? false)) ...[
+                              if (sp.isNotStarted || sp.status == 'ASSIGNED')
+                                ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF0F766E),
+                                    foregroundColor: Colors.white,
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  ),
+                                  icon: const Icon(Icons.play_arrow_rounded, size: 14),
+                                  label: const Text('Start Working', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                                  onPressed: () async {
+                                    try {
+                                      await ref.read(productionRepositoryProvider).updateSubProcessStatus(
+                                            orgId: user?.organizationId ?? '',
+                                            orderId: stage.orderId.isNotEmpty ? stage.orderId : targetOrder.id,
+                                            processId: stage.id,
+                                            subProcessId: sp.id,
+                                            newStatus: 'IN_PROGRESS',
+                                          );
+                                      ref.invalidate(employeeAssignedProcessesStreamProvider);
+                                    } catch (e) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(content: Text('Cannot start sub-process: $e')),
                                         );
-                                    ref.invalidate(employeeAssignedProcessesStreamProvider);
-                                  } catch (e) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text('Cannot start sub-process: $e')),
-                                    );
-                                  }
-                                },
-                              )
-                            else if (sp.isInProgress)
-                              ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: tokens.success,
-                                  foregroundColor: Colors.white,
-                                  visualDensity: VisualDensity.compact,
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                ),
-                                icon: const Icon(Icons.check_circle_outline_rounded, size: 14),
-                                label: const Text('Mark Done', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                                onPressed: () async {
-                                  try {
-                                    await ref.read(productionRepositoryProvider).updateSubProcessStatus(
-                                          orgId: user?.organizationId ?? '',
-                                          orderId: stage.orderId.isNotEmpty ? stage.orderId : targetOrder.id,
-                                          processId: stage.id,
-                                          subProcessId: sp.id,
-                                          newStatus: 'COMPLETED',
+                                      }
+                                    }
+                                  },
+                                )
+                              else if (sp.isInProgress)
+                                ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: tokens.success,
+                                    foregroundColor: Colors.white,
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  ),
+                                  icon: const Icon(Icons.check_circle_outline_rounded, size: 14),
+                                  label: const Text('Mark Done', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                                  onPressed: () async {
+                                    try {
+                                      await ref.read(productionRepositoryProvider).updateSubProcessStatus(
+                                            orgId: user?.organizationId ?? '',
+                                            orderId: stage.orderId.isNotEmpty ? stage.orderId : targetOrder.id,
+                                            processId: stage.id,
+                                            subProcessId: sp.id,
+                                            newStatus: 'COMPLETED',
+                                          );
+                                      ref.invalidate(employeeAssignedProcessesStreamProvider);
+                                    } catch (e) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(content: Text('Cannot complete sub-process: $e')),
                                         );
-                                    ref.invalidate(employeeAssignedProcessesStreamProvider);
-                                  } catch (e) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text('Cannot complete sub-process: $e')),
-                                    );
-                                  }
-                                },
-                              )
-                            else if (sp.isCompleted)
-                              const Icon(Icons.check_circle_rounded, size: 18, color: Colors.green),
+                                      }
+                                    }
+                                  },
+                                )
+                              else if (sp.isCompleted)
+                                const Icon(Icons.check_circle_rounded, size: 18, color: Colors.green),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     );
                   }),
@@ -461,33 +573,37 @@ class AssignedStageCard extends ConsumerWidget {
                 ),
               if (stage.isNotStarted || stage.status == 'ASSIGNED')
                 ElevatedButton.icon(
-                  onPressed: () async {
-                    final messenger = ScaffoldMessenger.of(context);
-                    try {
-                      await ref.read(productionRepositoryProvider).updateProcessStatus(
-                        orgId: user?.organizationId ?? '',
-                        orderId: stage.orderId.isNotEmpty ? stage.orderId : targetOrder.id,
-                        processId: stage.id,
-                        newStatus: 'IN_PROGRESS',
-                      );
-                      messenger.showSnackBar(
-                        SnackBar(
-                          content: Text('Started work on Step ${stage.sequence}: ${stage.name}'),
-                          backgroundColor: tokens.success,
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    } catch (e) {
-                      messenger.showSnackBar(
-                        SnackBar(
-                          content: Text('Cannot start stage: $e'),
-                          backgroundColor: tokens.danger,
-                        ),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.play_arrow_rounded, size: 16),
-                  label: const Text('Start Working'),
+                  onPressed: !isUnlocked
+                      ? null
+                      : () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          try {
+                            await ref.read(productionRepositoryProvider).updateProcessStatus(
+                              orgId: user?.organizationId ?? '',
+                              orderId: effectiveOrderId,
+                              processId: stage.id,
+                              newStatus: 'IN_PROGRESS',
+                              actorUid: user?.uid,
+                              actorName: user?.fullName,
+                            );
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text('Started work on Step ${stage.sequence}: ${stage.name}'),
+                                backgroundColor: tokens.success,
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          } catch (e) {
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text(ErrorHandler.getUserMessage(e)),
+                                backgroundColor: tokens.danger,
+                              ),
+                            );
+                          }
+                        },
+                  icon: Icon(isUnlocked ? Icons.play_arrow_rounded : Icons.lock_outline_rounded, size: 16),
+                  label: Text(isUnlocked ? 'Start Working' : 'Locked'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF0F766E),
                     foregroundColor: Colors.white,
@@ -497,33 +613,37 @@ class AssignedStageCard extends ConsumerWidget {
                 )
               else if (stage.status == 'BLOCKED')
                 ElevatedButton.icon(
-                  onPressed: () async {
-                    final messenger = ScaffoldMessenger.of(context);
-                    try {
-                      await ref.read(productionRepositoryProvider).updateProcessStatus(
-                        orgId: user?.organizationId ?? '',
-                        orderId: stage.orderId.isNotEmpty ? stage.orderId : targetOrder.id,
-                        processId: stage.id,
-                        newStatus: 'IN_PROGRESS',
-                      );
-                      messenger.showSnackBar(
-                        SnackBar(
-                          content: Text('Resumed work on Step ${stage.sequence}: ${stage.name}'),
-                          backgroundColor: tokens.success,
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    } catch (e) {
-                      messenger.showSnackBar(
-                        SnackBar(
-                          content: Text('Cannot resume: $e'),
-                          backgroundColor: tokens.danger,
-                        ),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.play_arrow_rounded, size: 16),
-                  label: const Text('Resume Working'),
+                  onPressed: !isUnlocked
+                      ? null
+                      : () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          try {
+                            await ref.read(productionRepositoryProvider).updateProcessStatus(
+                              orgId: user?.organizationId ?? '',
+                              orderId: effectiveOrderId,
+                              processId: stage.id,
+                              newStatus: 'IN_PROGRESS',
+                              actorUid: user?.uid,
+                              actorName: user?.fullName,
+                            );
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text('Resumed work on Step ${stage.sequence}: ${stage.name}'),
+                                backgroundColor: tokens.success,
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          } catch (e) {
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text(ErrorHandler.getUserMessage(e)),
+                                backgroundColor: tokens.danger,
+                              ),
+                            );
+                          }
+                        },
+                  icon: Icon(isUnlocked ? Icons.play_arrow_rounded : Icons.lock_outline_rounded, size: 16),
+                  label: Text(isUnlocked ? 'Resume Working' : 'Locked'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: tokens.success,
                     foregroundColor: Colors.white,
@@ -550,7 +670,7 @@ class AssignedStageCard extends ConsumerWidget {
                     context,
                     order: targetOrder,
                     process: stage.orderId.isNotEmpty ? stage : stage.copyWith(orderId: targetOrder.id),
-                    allStageStatuses: {stage.sequence: stage.status},
+                    allStageStatuses: stepStatusMap.isNotEmpty ? stepStatusMap : {stage.sequence: stage.status},
                   );
                 },
                 icon: const Icon(Icons.touch_app_rounded, size: 16),

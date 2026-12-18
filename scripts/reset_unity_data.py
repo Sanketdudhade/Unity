@@ -348,6 +348,10 @@ class DatabaseInspector:
         "processQueries",
         "notifications",
         "auditLogs",
+        "customers",
+        "invoices",
+        "invoiceCounters",
+        "jobworkPOs",
     ]
 
     LEGACY_ORG_COLLECTIONS = [
@@ -359,6 +363,10 @@ class DatabaseInspector:
 
     TEMPLATE_COLLECTIONS = [
         "processTemplates",
+    ]
+
+    CONFIG_COLLECTIONS = [
+        "billingConfig",
     ]
 
     def __init__(self, db: firestore.firestore.Client, bucket: Optional[Any], config: UnityResetConfig):
@@ -440,23 +448,21 @@ class DatabaseInspector:
 
         log_info("Scanning Firestore collections and nested subcollections...")
 
-        # Fast parallel-friendly subcollection discovery via collection_group queries
-        procs_in_org = [
-            p for p in self.db.collection_group("processes").stream()
-            if p.reference.path.startswith(org_prefix)
-        ]
-        upds_in_org = [
-            u for u in self.db.collection_group("updates").stream()
-            if u.reference.path.startswith(org_prefix)
-        ]
-        steps_in_org = [
-            s for s in self.db.collection_group("steps").stream()
-            if s.reference.path.startswith(org_prefix)
-        ]
-        resps_in_org = [
-            r for r in self.db.collection_group("responses").stream()
-            if r.reference.path.startswith(org_prefix)
-        ]
+        # Fast subcollection discovery via collection_group queries scoped to org
+        def _org_subcol(name: str):
+            return [
+                d for d in self.db.collection_group(name).stream()
+                if d.reference.path.startswith(org_prefix)
+            ]
+
+        procs_in_org = _org_subcol("processes")
+        upds_in_org = _org_subcol("updates")
+        steps_in_org = _org_subcol("steps")
+        resps_in_org = _org_subcol("responses")
+        boms_in_org = _org_subcol("boms")
+        bom_files_in_org = _org_subcol("bomFiles")
+        payments_in_org = _org_subcol("payments")
+        invoice_docs_in_org = _org_subcol("documents")
 
         subcol_refs = list(org_ref.collections())
         existing_subcol_ids = {c.id for c in subcol_refs}
@@ -470,6 +476,10 @@ class DatabaseInspector:
                 "updates": upds_in_org,
                 "steps": steps_in_org,
                 "responses": resps_in_org,
+                "boms": boms_in_org,
+                "bomFiles": bom_files_in_org,
+                "payments": payments_in_org,
+                "documents": invoice_docs_in_org,
             },
         }
 
@@ -477,6 +487,7 @@ class DatabaseInspector:
             self.CANONICAL_ORG_COLLECTIONS
             + self.LEGACY_ORG_COLLECTIONS
             + self.TEMPLATE_COLLECTIONS
+            + self.CONFIG_COLLECTIONS
             + list(existing_subcol_ids)
         )
 
@@ -488,17 +499,29 @@ class DatabaseInspector:
             nested_count = 0
             if col_name == "productionOrders":
                 nested_count = len(procs_in_org) + len(upds_in_org)
+            elif col_name == "products":
+                nested_count = len(boms_in_org) + len(bom_files_in_org)
+            elif col_name == "invoices":
+                nested_count = len(payments_in_org) + len(invoice_docs_in_org)
             elif col_name == "processTemplates":
                 nested_count = len(steps_in_org)
             elif col_name == "processQueries":
                 nested_count = len(resps_in_org)
 
+            known_cols = (
+                self.CANONICAL_ORG_COLLECTIONS
+                + self.LEGACY_ORG_COLLECTIONS
+                + self.TEMPLATE_COLLECTIONS
+                + self.CONFIG_COLLECTIONS
+            )
             action = "DELETE"
             if col_name == "processTemplates" and not self.config.reset_templates:
                 action = "PRESERVE (Template Schema)"
+            elif col_name in self.CONFIG_COLLECTIONS:
+                action = "PRESERVE (Company Config)"
             elif col_name == "employees":
                 action = "RESET EMPLOYEES (Preserve Admin Record)"
-            elif col_name not in (self.CANONICAL_ORG_COLLECTIONS + self.LEGACY_ORG_COLLECTIONS + self.TEMPLATE_COLLECTIONS):
+            elif col_name not in known_cols:
                 action = "AMBIGUOUS / UNKNOWN COLLECTION"
 
             scan_results["collections"][col_name] = {
@@ -652,28 +675,25 @@ class BackupManager:
 
         # 4. Backup Nested Subcollections
         subcols = scan_results.get("subcollection_docs", {})
-
-        # Subcollection: processes
-        procs_data = {}
-        for p in subcols.get("processes", []):
-            procs_data[p.id] = {"path": p.reference.path, "data": p.to_dict()}
-            total_backed_up_docs += 1
-        procs_file = firestore_dir / "productionOrders_sub_processes.json"
-        with open(procs_file, "w", encoding="utf-8") as f:
-            json.dump(procs_data, f, indent=2, cls=FirestoreEncoder)
-        manifest["record_counts"]["subcollection_processes"] = len(procs_data)
-        manifest["files"]["subcollection_processes"] = str(procs_file.relative_to(backup_path))
-
-        # Subcollection: updates
-        upds_data = {}
-        for u in subcols.get("updates", []):
-            upds_data[u.id] = {"path": u.reference.path, "data": u.to_dict()}
-            total_backed_up_docs += 1
-        upds_file = firestore_dir / "productionOrders_sub_updates.json"
-        with open(upds_file, "w", encoding="utf-8") as f:
-            json.dump(upds_data, f, indent=2, cls=FirestoreEncoder)
-        manifest["record_counts"]["subcollection_updates"] = len(upds_data)
-        manifest["files"]["subcollection_updates"] = str(upds_file.relative_to(backup_path))
+        operational_subcols = [
+            ("processes", "productionOrders_sub_processes.json"),
+            ("updates", "productionOrders_sub_updates.json"),
+            ("boms", "products_sub_boms.json"),
+            ("bomFiles", "products_sub_bomFiles.json"),
+            ("payments", "invoices_sub_payments.json"),
+            ("documents", "invoices_sub_documents.json"),
+            ("responses", "processQueries_sub_responses.json"),
+        ]
+        for sub_name, out_filename in operational_subcols:
+            sub_data = {}
+            for item in subcols.get(sub_name, []):
+                sub_data[item.id] = {"path": item.reference.path, "data": item.to_dict()}
+                total_backed_up_docs += 1
+            sub_file = firestore_dir / out_filename
+            with open(sub_file, "w", encoding="utf-8") as f:
+                json.dump(sub_data, f, indent=2, cls=FirestoreEncoder)
+            manifest["record_counts"][f"subcollection_{sub_name}"] = len(sub_data)
+            manifest["files"][f"subcollection_{sub_name}"] = str(sub_file.relative_to(backup_path))
 
         # Subcollection: steps (if reset-templates requested)
         if self.config.reset_templates:
@@ -772,26 +792,17 @@ class DatabaseResetExecutor:
         total_deleted = 0
         subcols = scan_results.get("subcollection_docs", {})
 
-        # 1. Leaf subcollection: updates
-        upds = subcols.get("updates", [])
-        if upds:
-            total_deleted += self._batch_delete_docs(upds, "subcollection: updates")
+        # Leaf-first subcollections deletion before parent documents
+        for sub_name in ["updates", "processes", "boms", "bomFiles", "payments", "documents", "responses"]:
+            sub_docs = subcols.get(sub_name, [])
+            if sub_docs:
+                total_deleted += self._batch_delete_docs(sub_docs, f"subcollection: {sub_name}")
 
-        # 2. Leaf subcollection: processes
-        procs = subcols.get("processes", [])
-        if procs:
-            total_deleted += self._batch_delete_docs(procs, "subcollection: processes")
-
-        # 3. Leaf subcollection: steps (if reset-templates requested)
+        # Template steps subcollection (if reset-templates requested)
         if self.config.reset_templates:
             steps = subcols.get("steps", [])
             if steps:
                 total_deleted += self._batch_delete_docs(steps, "subcollection: steps")
-
-        # 4. Leaf subcollection: responses
-        resps = subcols.get("responses", [])
-        if resps:
-            total_deleted += self._batch_delete_docs(resps, "subcollection: responses")
 
         # 5. Top-level organization collections
         org_ref = self.db.collection("organizations").document(self.config.org_id)
@@ -949,6 +960,12 @@ class PostResetVerifier:
             "inventoryBalances",
             "inventoryTransactions",
             "processQueries",
+            "notifications",
+            "auditLogs",
+            "customers",
+            "invoices",
+            "invoiceCounters",
+            "jobworkPOs",
             "production_orders",
             "process_tasks",
             "status_updates",

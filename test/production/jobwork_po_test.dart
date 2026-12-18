@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unity/features/production/data/models/jobwork_po_model.dart';
 import 'package:unity/features/production/data/services/jobwork_po_excel_service.dart';
@@ -151,6 +153,50 @@ void main() {
       final bytes = JobworkPoExcelService.generateXlsx(po);
       expect(bytes, isNotEmpty);
       expect(bytes.length, greaterThan(100));
+    });
+
+    test('W/C (Wire Cutting) Jobwork PO generates PDF and Excel like M/G', () async {
+      final wcPo = JobworkPoModel(
+        id: 'po_wc_01',
+        poNumber: '401/2026-27',
+        orderId: 'WO-861139',
+        orderNumber: 'WO-861139',
+        productName: 'BRACKET1',
+        processId: 'cut_11',
+        poType: 'W_C',
+        date: DateTime(2026, 12, 15),
+        vendorName: 'PRECISION WIRE CUTTERS',
+        items: const [
+          JobworkPoItemModel(
+            srNo: 1,
+            description: 'DIE INS 1',
+            thk: '32',
+            width: '50',
+            length: '240',
+            grade: 'D2-IND',
+            nos: 2,
+            rate: 250.0,
+            total: 500.0,
+          ),
+        ],
+        subTotal: 500.0,
+        taxRate: 18.0,
+        cgstAmount: 45.0,
+        sgstAmount: 45.0,
+        grandTotal: 590.0,
+      );
+
+      expect(wcPo.isWireCut, isTrue);
+      expect(wcPo.isVmc, isFalse);
+
+      final pdfBytes = await JobworkPoPdfService.generatePdf(wcPo);
+      expect(pdfBytes, isNotEmpty);
+
+      final xlsxBytes = JobworkPoExcelService.generateXlsx(wcPo);
+      final archive = ZipDecoder().decodeBytes(xlsxBytes);
+      final ssXml = utf8.decode(archive.findFile('xl/sharedStrings.xml')!.content as List<int>);
+      expect(ssXml, contains('W/C  JOBWORK PO'));
+      expect(ssXml, contains('DIE INS 1'));
     });
   });
 }

@@ -12,11 +12,12 @@ class EmployeeRepository {
 
   EmployeeRepository({required this.firestore});
 
-  /// Real-time stream of all employees and personnel belonging to [orgId].
-  Stream<List<AppUserModel>> getEmployeesStream(String orgId) {
+  /// Real-time stream of employees and personnel belonging to [orgId] (bounded by [limit]).
+  Stream<List<AppUserModel>> getEmployeesStream(String orgId, {int limit = 200}) {
     return firestore
         .collection(FirestorePaths.usersCollection)
         .where('organizationId', isEqualTo: orgId)
+        .limit(limit)
         .snapshots()
         .map((snapshot) {
       return snapshot.docs

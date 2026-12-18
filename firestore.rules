@@ -21,42 +21,57 @@ service cloud.firestore {
 
     function hasValidClaims() {
       return isAuthenticated() &&
-        request.auth.token.role in ['ADMIN', 'EMPLOYEE'] &&
-        request.auth.token.organizationId is string &&
-        request.auth.token.organizationId.size() > 0;
+        request.auth.token.get('role', '') in ['ADMIN', 'EMPLOYEE'] &&
+        request.auth.token.get('organizationId', '') is string &&
+        request.auth.token.get('organizationId', '').size() > 0;
     }
 
     function isOrgMember(organizationId) {
       return isAuthenticated() && (
-        (hasValidClaims() && request.auth.token.organizationId == organizationId) ||
+        (hasValidClaims() && request.auth.token.get('organizationId', '') == organizationId) ||
         (userDocExists() &&
-         getUserDoc().organizationId == organizationId &&
-         getUserDoc().role in ['ADMIN', 'EMPLOYEE'] &&
-         (getUserDoc().isActive == null || getUserDoc().isActive == true))
+         getUserDoc().get('organizationId', '') == organizationId &&
+         getUserDoc().get('role', '') in ['ADMIN', 'EMPLOYEE'] &&
+         getUserDoc().get('isActive', true) == true)
       );
     }
 
     function isAdmin() {
       return isAuthenticated() && (
-        (hasValidClaims() && request.auth.token.role == 'ADMIN') ||
+        (hasValidClaims() && request.auth.token.get('role', '') == 'ADMIN') ||
         (userDocExists() &&
-         getUserDoc().role == 'ADMIN' &&
-         (getUserDoc().isActive == null || getUserDoc().isActive == true))
+         getUserDoc().get('role', '') == 'ADMIN' &&
+         getUserDoc().get('isActive', true) == true)
       );
     }
 
-    function getCallerOrgId() {
-      return (request.auth.token.organizationId != null && request.auth.token.organizationId is string)
-        ? request.auth.token.organizationId
-        : (userDocExists() ? getUserDoc().organizationId : '');
+    function isNonNegativeInt(val) {
+      return val is int && val >= 0;
     }
 
     // 1. Users collection: users/{uid}
-    // Authenticated users can read profile/directory records; authenticated admins/users can create/update.
+    // Users can read/edit non-privileged profile fields on their own doc; only same-org Admins can provision, change roles/status, or delete other users.
     match /users/{userId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthenticated();
-      allow delete: if isAdmin();
+      allow read: if isUser(userId) ||
+        (resource.data.get('organizationId', '') is string &&
+         resource.data.get('organizationId', '').size() > 0 &&
+         isOrgMember(resource.data.get('organizationId', '')));
+      allow create: if isAdmin() &&
+        request.resource.data.get('organizationId', '') is string &&
+        request.resource.data.get('organizationId', '').size() > 0 &&
+        isOrgMember(request.resource.data.get('organizationId', '')) &&
+        request.resource.data.get('role', '') in ['ADMIN', 'EMPLOYEE'];
+      allow update: if (isAdmin() &&
+          resource.data.get('organizationId', '') is string &&
+          isOrgMember(resource.data.get('organizationId', '')) &&
+          request.resource.data.get('organizationId', '') == resource.data.get('organizationId', '') &&
+          request.resource.data.get('role', '') in ['ADMIN', 'EMPLOYEE']) ||
+        (isUser(userId) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'organizationId', 'isActive', 'uid']));
+      allow delete: if isAdmin() &&
+        resource.data.get('organizationId', '') is string &&
+        isOrgMember(resource.data.get('organizationId', '')) &&
+        !isUser(userId);
     }
 
     // 2. Organization-scoped collections
@@ -104,14 +119,27 @@ service cloud.firestore {
       match /productionOrders/{orderId} {
         allow read: if isOrgMember(organizationId);
         allow create, update: if isOrgMember(organizationId);
+        allow delete: if isAdmin() && isOrgMember(organizationId);
 
         match /processes/{processId} {
           allow read: if isOrgMember(organizationId);
-          allow create, update: if isOrgMember(organizationId);
+          allow create: if isOrgMember(organizationId);
+          // Only Admins can mark a stage COMPLETED (supervisor approval)
+          allow update: if isOrgMember(organizationId) &&
+            (isAdmin() ||
+             request.resource.data.get('status', '') != 'COMPLETED' ||
+             resource.data.get('status', '') == 'COMPLETED');
+          allow delete: if isAdmin() && isOrgMember(organizationId);
 
           match /updates/{updateId} {
             allow read: if isOrgMember(organizationId);
             allow create: if isOrgMember(organizationId);
+            allow update: if isOrgMember(organizationId) &&
+              (isAdmin() ||
+               (resource.data.get('notes', '').matches('Rework required:.*') &&
+                request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['reworkStatus', 'reworkCompletedByUid', 'reworkCompletedByName', 'reworkCompletedAt']) &&
+                request.resource.data.get('reworkStatus', '') == 'DONE'));
           }
         }
       }
@@ -122,13 +150,18 @@ service cloud.firestore {
         allow create, delete: if isAdmin() && isOrgMember(organizationId);
         allow update: if (isAdmin() && isOrgMember(organizationId)) ||
           (isOrgMember(organizationId) &&
-           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quantity', 'updatedAt']));
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quantity', 'updatedAt']) &&
+           request.resource.data.get('quantity', -1) is number &&
+           request.resource.data.get('quantity', -1) >= 0);
       }
 
-      // Inventory balances: read-only from clients, modified via atomic transactions / functions
+      // Inventory balances: non-negative integer invariants enforced on all client transactions
       match /inventoryBalances/{materialLocationId} {
         allow read: if isOrgMember(organizationId);
-        allow create, update: if isOrgMember(organizationId);
+        allow create, update: if isOrgMember(organizationId) &&
+          isNonNegativeInt(request.resource.data.get('currentQuantity', -1)) &&
+          isNonNegativeInt(request.resource.data.get('allocatedQuantity', -1)) &&
+          isNonNegativeInt(request.resource.data.get('availableQuantity', -1));
         allow delete: if false;
       }
 
@@ -152,8 +185,11 @@ service cloud.firestore {
 
       // Notifications
       match /notifications/{notificationId} {
-        allow read: if isOrgMember(organizationId) && (resource.data.recipientUid == request.auth.uid || isAdmin());
-        allow create, update: if isOrgMember(organizationId);
+        allow read: if isOrgMember(organizationId) && (resource.data.get('recipientUid', '') == request.auth.uid || isAdmin());
+        allow create: if isOrgMember(organizationId);
+        allow update: if isOrgMember(organizationId) &&
+          (resource.data.get('recipientUid', '') == request.auth.uid || isAdmin()) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['recipientUid', 'organizationId']);
       }
 
       // Audit logs: append-only
@@ -174,6 +210,11 @@ service cloud.firestore {
         match /documents/{docId} {
           allow read, write: if isAdmin() && isOrgMember(organizationId);
         }
+      }
+
+      // Customer Quotations: Strictly Admin Only
+      match /quotations/{quotationId} {
+        allow read, write: if isAdmin() && isOrgMember(organizationId);
       }
 
       // Billing Customers directory: Admin Only
@@ -218,31 +259,7 @@ service cloud.firestore {
       }
     }
 
-    // Root-level Billing & Invoices (Admin Only fallback)
-    match /invoices/{invoiceId} {
-      allow read, write: if isAuthenticated() && isAdmin();
-      match /payments/{paymentId} {
-        allow read, write: if isAuthenticated() && isAdmin();
-      }
-      match /documents/{docId} {
-        allow read, write: if isAuthenticated() && isAdmin();
-      }
-    }
-    match /customers/{customerId} {
-      allow read, write: if isAuthenticated() && isAdmin();
-    }
-    match /billingConfig/{configId} {
-      allow read, write: if isAuthenticated() && isAdmin();
-    }
-    match /invoiceCounters/{counterId} {
-      allow read, write: if isAuthenticated() && isAdmin();
-    }
-
-    match /jobworkPOs/{poId} {
-      allow read, write: if isAuthenticated() && isAdmin();
-    }
-
-    // Default deny for all other paths
+    // Default deny for all other paths (including any un-scoped root billing/jobwork paths)
     match /{document=**} {
       allow read, write: if false;
     }

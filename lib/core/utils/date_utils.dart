@@ -62,4 +62,17 @@ class FactoryDateUtils {
         nowIst.month == dueIst.month &&
         nowIst.day == dueIst.day;
   }
+
+  /// Formats a duration into a compact human-readable string (e.g. "2h 15m", "1d 4h", "45m").
+  static String formatDuration(Duration? duration) {
+    if (duration == null) return '—';
+    if (duration.inSeconds < 60) return '< 1m';
+    final totalMinutes = duration.inMinutes;
+    final days = totalMinutes ~/ (24 * 60);
+    final hours = (totalMinutes % (24 * 60)) ~/ 60;
+    final minutes = totalMinutes % 60;
+    if (days > 0) return hours > 0 ? '${days}d ${hours}h' : '${days}d';
+    if (hours > 0) return minutes > 0 ? '${hours}h ${minutes}m' : '${hours}h';
+    return '${minutes}m';
+  }
 }

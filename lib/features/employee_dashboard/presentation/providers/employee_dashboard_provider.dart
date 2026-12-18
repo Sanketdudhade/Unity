@@ -14,6 +14,7 @@ enum EmployeeTab {
   myTasks,       // 2: Assigned Work Orders & Floor Tasks
   materials,     // 3: Log Raw Material Consumption & Stock View
   tickets,       // 4: Shop-Floor Tickets & Maintenance Requests
+  history,       // 5: Completed Tasks & Stage Work History
 }
 
 /// Riverpod 3.x Notifier for managing active tab index.
@@ -86,6 +87,229 @@ final employeeStageSearchProvider = NotifierProvider<EmployeeStageSearchNotifier
   EmployeeStageSearchNotifier.new,
 );
 
+/// Riverpod 3.x Notifier for string UI filter/search state.
+class EmployeeStringStateNotifier extends Notifier<String> {
+  final String _initialValue;
+  EmployeeStringStateNotifier([this._initialValue = '']);
+
+  @override
+  String build() => _initialValue;
+
+  @override
+  set state(String value) => super.state = value;
+  void setValue(String value) => state = value;
+}
+
+final employeeHistoryFilterProvider = NotifierProvider<EmployeeStringStateNotifier, String>(
+  () => EmployeeStringStateNotifier('All'),
+);
+
+final employeeHistorySearchProvider = NotifierProvider<EmployeeStringStateNotifier, String>(
+  () => EmployeeStringStateNotifier(''),
+);
+
+/// Normalized record representing a completed stage, sub-process, or floor task in employee history.
+class EmployeeHistoryItem {
+  final String id;
+  final String title;
+  final String subtitle;
+  final String workOrder;
+  final String category; // 'STAGE', 'SUB_PROCESS', 'TASK'
+  final DateTime? startedAt;
+  final DateTime? completedAt;
+  final int? targetQty;
+  final int? completedQty;
+  final String unit;
+  final String notes;
+  final OrderProcessModel? stage;
+  final ProductionOrder? order;
+
+  const EmployeeHistoryItem({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.workOrder,
+    required this.category,
+    this.startedAt,
+    this.completedAt,
+    this.targetQty,
+    this.completedQty,
+    this.unit = 'PCS',
+    this.notes = '',
+    this.stage,
+    this.order,
+  });
+}
+
+ProductionOrder? _findOrderForStage(
+  List<ProductionOrder> orders,
+  OrderProcessModel stage,
+) {
+  return orders.cast<ProductionOrder?>().firstWhere(
+        (o) => o != null && (o.id == stage.orderId || o.orderNumber == stage.orderId),
+        orElse: () => null,
+      );
+}
+
+bool _isAssignedToCurrentEmployee(
+  String itemUid,
+  String itemName,
+  String currentUid,
+  String currentNameLower,
+) {
+  final uidMatch = currentUid.isNotEmpty && itemUid.trim() == currentUid;
+  final nameMatch = currentNameLower.isNotEmpty &&
+      itemName.trim().isNotEmpty &&
+      itemName.trim().toLowerCase() == currentNameLower;
+  return uidMatch || nameMatch;
+}
+
+/// Builds deduplicated, reverse-chronological work history entries for an employee.
+List<EmployeeHistoryItem> buildEmployeeHistoryItems({
+  required List<OrderProcessModel> stages,
+  required List<ProcessTask> completedTasks,
+  required List<ProductionOrder> orders,
+  required String currentUid,
+  required String currentName,
+}) {
+  final uid = currentUid.trim();
+  final nameLower = currentName.trim().toLowerCase();
+  final Map<String, EmployeeHistoryItem> byKey = {};
+
+  for (final stage in stages) {
+    final matchingOrder = _findOrderForStage(orders, stage);
+    final orderNum = matchingOrder?.orderNumber ??
+        (stage.orderId.isNotEmpty ? stage.orderId : 'WO-ACTIVE');
+    final prodName = matchingOrder?.productName ?? '';
+    final unit = matchingOrder?.unit ?? 'PCS';
+
+    final stageAssignedToMe = _isAssignedToCurrentEmployee(
+      stage.assignedEmployeeUid,
+      stage.assignedEmployeeName,
+      uid,
+      nameLower,
+    );
+
+    if (stageAssignedToMe && stage.isCompleted) {
+      byKey['stage_${stage.id}'] = EmployeeHistoryItem(
+        id: stage.id,
+        title: 'Step ${stage.sequence}: ${stage.name}',
+        subtitle: prodName.isNotEmpty ? prodName : 'Manufacturing Stage',
+        workOrder: orderNum,
+        category: 'STAGE',
+        startedAt: stage.startedAt,
+        completedAt: stage.effectiveCompletedAt ?? stage.updatedAt ?? stage.dueAt,
+        targetQty: stage.targetQty,
+        completedQty: stage.completedQty,
+        unit: unit,
+        notes: stage.notes,
+        stage: stage,
+        order: matchingOrder,
+      );
+    }
+
+    for (final sp in stage.subProcesses) {
+      final isMine = _isAssignedToCurrentEmployee(
+        sp.assignedEmployeeUid,
+        sp.assignedEmployeeName,
+        uid,
+        nameLower,
+      );
+      if (isMine && sp.isCompleted) {
+        byKey['sp_${sp.id}'] = EmployeeHistoryItem(
+          id: sp.id,
+          title: 'Step ${stage.sequence}: ${stage.name} -> ${sp.title}',
+          subtitle: prodName.isNotEmpty ? prodName : stage.name,
+          workOrder: orderNum,
+          category: 'SUB_PROCESS',
+          startedAt: sp.startedAt,
+          completedAt: sp.completedAt ?? sp.updatedAt ?? sp.startedAt ?? stage.dueAt,
+          targetQty: sp.targetQty,
+          completedQty: sp.completedQty,
+          unit: unit,
+          notes: sp.description,
+          stage: stage,
+          order: matchingOrder,
+        );
+      }
+    }
+  }
+
+  for (final task in completedTasks) {
+    if (!task.isCompleted) continue;
+    byKey['task_${task.id}'] = EmployeeHistoryItem(
+      id: task.id,
+      title: task.title,
+      subtitle: task.stage,
+      workOrder: task.workOrder,
+      category: 'TASK',
+      completedAt: task.updatedAt ?? task.scheduledDate,
+      notes: task.notes,
+    );
+  }
+
+  final items = byKey.values.toList()
+    ..sort((a, b) {
+      final bTime = b.completedAt;
+      final aTime = a.completedAt;
+      if (bTime == null && aTime == null) return 0;
+      if (bTime == null) return -1;
+      if (aTime == null) return 1;
+      return bTime.compareTo(aTime);
+    });
+  return items;
+}
+
+/// All completed work history items (stages, sub-processes, floor tasks) for the logged-in employee.
+final employeeHistoryItemsProvider = Provider<List<EmployeeHistoryItem>>((ref) {
+  final allStagesAsync = ref.watch(employeeAllAssignedProcessesStreamProvider);
+  final activeStagesAsync = ref.watch(employeeAssignedProcessesStreamProvider);
+  final completedTasks = ref.watch(myCompletedTasksProvider);
+  final orders = ref.watch(productionOrdersStreamProvider).value ?? [];
+  final user = ref.watch(authStateProvider).user;
+
+  final Map<String, OrderProcessModel> mergedStages = {};
+  for (final s in activeStagesAsync.value ?? const <OrderProcessModel>[]) {
+    mergedStages[s.id] = s;
+  }
+  for (final s in allStagesAsync.value ?? const <OrderProcessModel>[]) {
+    mergedStages[s.id] = s;
+  }
+
+  return buildEmployeeHistoryItems(
+    stages: mergedStages.values.toList(),
+    completedTasks: completedTasks,
+    orders: orders,
+    currentUid: user?.uid ?? '',
+    currentName: user?.fullName ?? '',
+  );
+});
+
+/// Filtered employee work history based on category chip and search text.
+final filteredEmployeeHistoryProvider = Provider<List<EmployeeHistoryItem>>((ref) {
+  final items = ref.watch(employeeHistoryItemsProvider);
+  final filter = ref.watch(employeeHistoryFilterProvider);
+  final search = ref.watch(employeeHistorySearchProvider).trim().toLowerCase();
+
+  return items.where((item) {
+    if (filter != 'All') {
+      if (filter == 'Stages' && item.category != 'STAGE') return false;
+      if (filter == 'Sub-Processes' && item.category != 'SUB_PROCESS') return false;
+      if (filter == 'Floor Tasks' && item.category != 'TASK') return false;
+    }
+
+    if (search.isNotEmpty) {
+      final matches = item.title.toLowerCase().contains(search) ||
+          item.subtitle.toLowerCase().contains(search) ||
+          item.workOrder.toLowerCase().contains(search) ||
+          item.notes.toLowerCase().contains(search);
+      if (!matches) return false;
+    }
+
+    return true;
+  }).toList();
+});
+
 /// Aggregated performance summary metrics for the logged-in employee.
 class EmployeeSummaryMetrics {
   final int assignedStagesCount;
@@ -116,26 +340,17 @@ class EmployeeSummaryMetrics {
 final employeeSummaryMetricsProvider = Provider<EmployeeSummaryMetrics>((ref) {
   final stagesAsync = ref.watch(employeeAssignedProcessesStreamProvider);
   final myTasks = ref.watch(myAssignedTasksProvider);
-  final allTasksAsync = ref.watch(tasksStreamProvider);
+  final historyItems = ref.watch(employeeHistoryItemsProvider);
   final queriesAsync = ref.watch(queriesStreamProvider);
   final user = ref.watch(authStateProvider).user;
 
   final stages = stagesAsync.value ?? [];
-  final allTasks = allTasksAsync.value ?? [];
   final queries = queriesAsync.value ?? [];
 
   final inProgressStages = stages.where((s) => s.isInProgress).length;
   final activeTasks = myTasks.where((t) => t.isInProgress).length;
   final pendingOrPaused = myTasks.where((t) => t.isPending || t.isPaused).length +
       stages.where((s) => s.status == 'BLOCKED' || s.status == 'REWORK_REQUIRED').length;
-
-  final completedTasks = allTasks.where((t) {
-    final uidMatch = user != null && t.assignedToUid.trim() == user.uid.trim();
-    final nameMatch = user != null &&
-        t.assignedToName.trim().isNotEmpty &&
-        t.assignedToName.trim().toLowerCase() == user.fullName.trim().toLowerCase();
-    return (uidMatch || nameMatch) && t.isCompleted;
-  }).length + stages.where((s) => s.isCompleted).length;
 
   final myOpenTickets = queries.where((q) {
     final isMine = user != null && q.reportedByUid == user.uid;
@@ -147,7 +362,7 @@ final employeeSummaryMetricsProvider = Provider<EmployeeSummaryMetrics>((ref) {
     inProgressStagesCount: inProgressStages,
     activeTasksCount: activeTasks,
     pendingOrPausedCount: pendingOrPaused,
-    completedTasksCount: completedTasks,
+    completedTasksCount: historyItems.length,
     openTicketsCount: myOpenTickets,
   );
 });
@@ -194,7 +409,8 @@ final filteredEmployeeStagesProvider = Provider<List<OrderProcessModel>>((ref) {
   );
 });
 
-/// Filtered list of tasks assigned to the employee based on search & filter state.
+/// Filtered list of active (non-completed) tasks assigned to the employee.
+/// Completed operations are stored exclusively in [employeeHistoryItemsProvider].
 final filteredEmployeeTasksProvider = Provider<List<ProcessTask>>((ref) {
   final tasks = ref.watch(myAssignedTasksProvider);
   final stagesAsync = ref.watch(employeeAssignedProcessesStreamProvider);
@@ -202,23 +418,19 @@ final filteredEmployeeTasksProvider = Provider<List<ProcessTask>>((ref) {
   final stages = stagesAsync.value ?? [];
   final orders = ordersAsync.value ?? [];
 
-  final filter = ref.watch(employeeTaskFilterProvider);
+  final rawFilter = ref.watch(employeeTaskFilterProvider);
+  final filter = rawFilter == 'Completed' ? 'All' : rawFilter;
   final search = ref.watch(employeeTaskSearchProvider).trim().toLowerCase();
 
-  // Convert assigned 17-stages into ProcessTask objects so they appear in My Tasks
-  final stageTasks = stages.map((stage) {
-    final matchingOrder = orders.cast<ProductionOrder?>().firstWhere(
-          (o) => o != null && (o.id == stage.orderId || o.orderNumber == stage.orderId),
-          orElse: () => null,
-        );
+  // Convert active 17-stages into ProcessTask objects for My Tasks (completed stages go to History)
+  final stageTasks = stages.where((stage) => !stage.isCompleted).map((stage) {
+    final matchingOrder = _findOrderForStage(orders, stage);
     final orderNum = matchingOrder?.orderNumber ?? (stage.orderId.isNotEmpty ? stage.orderId : 'WO-ACTIVE');
     final prodName = matchingOrder != null ? ' (${matchingOrder.productName})' : '';
 
     String mappedStatus = 'pending';
     if (stage.isInProgress) {
       mappedStatus = 'in_progress';
-    } else if (stage.isCompleted) {
-      mappedStatus = 'completed';
     } else if (stage.status == 'BLOCKED' || stage.status == 'REWORK_REQUIRED') {
       mappedStatus = 'paused';
     } else if (stage.status == 'ASSIGNED') {
@@ -236,35 +448,34 @@ final filteredEmployeeTasksProvider = Provider<List<ProcessTask>>((ref) {
       priority: 'normal',
       scheduledDate: stage.dueAt,
       notes: stage.notes,
+      updatedAt: stage.updatedAt,
     );
   }).toList();
 
-  // Convert allocated sub-processes (Steps 4 to 11) for this employee into ProcessTask items
+  // Convert active allocated sub-processes (Steps 4 to 11) for this employee
   final List<ProcessTask> subProcessTasks = [];
   final currentUser = ref.watch(authStateProvider).user;
   final currentUid = currentUser?.uid.trim() ?? '';
   final currentName = currentUser?.fullName.trim().toLowerCase() ?? '';
 
   for (final stage in stages) {
-    final matchingOrder = orders.cast<ProductionOrder?>().firstWhere(
-          (o) => o != null && (o.id == stage.orderId || o.orderNumber == stage.orderId),
-          orElse: () => null,
-        );
+    final matchingOrder = _findOrderForStage(orders, stage);
     final orderNum = matchingOrder?.orderNumber ?? (stage.orderId.isNotEmpty ? stage.orderId : 'WO-ACTIVE');
     final prodName = matchingOrder != null ? ' (${matchingOrder.productName})' : '';
 
     for (final sp in stage.subProcesses) {
-      final isMine = (currentUid.isNotEmpty && sp.assignedEmployeeUid.trim() == currentUid) ||
-          (currentName.isNotEmpty &&
-              sp.assignedEmployeeName.trim().isNotEmpty &&
-              sp.assignedEmployeeName.trim().toLowerCase() == currentName);
+      if (sp.isCompleted) continue;
+      final isMine = _isAssignedToCurrentEmployee(
+        sp.assignedEmployeeUid,
+        sp.assignedEmployeeName,
+        currentUid,
+        currentName,
+      );
 
       if (isMine) {
         String spStatus = 'pending';
         if (sp.isInProgress) {
           spStatus = 'in_progress';
-        } else if (sp.isCompleted) {
-          spStatus = 'completed';
         } else if (sp.isBlocked) {
           spStatus = 'paused';
         }
@@ -280,6 +491,7 @@ final filteredEmployeeTasksProvider = Provider<List<ProcessTask>>((ref) {
           priority: 'high',
           scheduledDate: sp.startedAt ?? stage.dueAt,
           notes: sp.description,
+          updatedAt: sp.updatedAt,
         ));
       }
     }
@@ -288,6 +500,8 @@ final filteredEmployeeTasksProvider = Provider<List<ProcessTask>>((ref) {
   final combined = [...stageTasks, ...subProcessTasks, ...tasks];
 
   return combined.where((task) {
+    if (task.isCompleted) return false;
+
     if (filter != 'All') {
       switch (filter) {
         case 'In Progress':
@@ -298,9 +512,6 @@ final filteredEmployeeTasksProvider = Provider<List<ProcessTask>>((ref) {
           break;
         case 'Paused':
           if (!task.isPaused) return false;
-          break;
-        case 'Completed':
-          if (!task.isCompleted) return false;
           break;
       }
     }

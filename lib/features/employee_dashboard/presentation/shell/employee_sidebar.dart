@@ -74,6 +74,13 @@ class EmployeeSidebar extends ConsumerWidget {
       activeIcon: Icons.confirmation_number_rounded,
       tooltip: 'Raise blocker tickets and maintenance requests',
     ),
+    EmployeeNavItem(
+      index: 5,
+      label: 'History',
+      icon: Icons.history_outlined,
+      activeIcon: Icons.history_rounded,
+      tooltip: 'Completed stages, sub-processes, and tasks',
+    ),
   ];
 
   @override
@@ -201,6 +208,7 @@ class EmployeeSidebar extends ConsumerWidget {
                   if (item.index == 1) badgeCount = metrics.assignedStagesCount;
                   if (item.index == 2) badgeCount = metrics.activeTasksCount;
                   if (item.index == 4) badgeCount = metrics.openTicketsCount;
+                  if (item.index == 5) badgeCount = metrics.completedTasksCount;
 
                   return _buildNavItem(
                     context: context,

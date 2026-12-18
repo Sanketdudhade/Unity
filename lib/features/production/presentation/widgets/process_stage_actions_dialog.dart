@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:unity/app/theme/admin_theme_extension.dart';
 import 'package:unity/app/theme/app_colors.dart';
 import 'package:unity/app/theme/app_text_styles.dart';
 import 'package:unity/core/utils/date_utils.dart';
@@ -16,6 +17,7 @@ import 'package:unity/features/bom/presentation/providers/bom_providers.dart';
 import 'package:unity/features/bom/presentation/widgets/bom_import_dialog.dart';
 import 'package:unity/features/bom/presentation/widgets/product_bom_viewer_sheet.dart';
 import 'package:unity/features/bom/presentation/widgets/stage_bom_inventory_dialog.dart';
+import 'package:unity/features/production/presentation/widgets/stage_date_range_fields.dart';
 import 'package:unity/features/production/presentation/widgets/stage_sub_processes_dialog.dart';
 import 'package:unity/features/production/presentation/widgets/jobwork_po_dialog.dart';
 import 'package:unity/features/products/data/models/product_model.dart';
@@ -59,6 +61,7 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
   bool _isSaving = false;
   bool _showLogOutputForm = false;
   bool _showBlockerForm = false;
+  bool _markReworkDoneOnLog = true;
 
   String get _effectiveOrderId =>
       widget.process.orderId.isNotEmpty ? widget.process.orderId : widget.order.id;
@@ -101,12 +104,24 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
   ) {
     String? selectedUid = widget.process.assignedEmployeeUid.isNotEmpty ? widget.process.assignedEmployeeUid : null;
     String selectedName = widget.process.assignedEmployeeName.isNotEmpty ? widget.process.assignedEmployeeName : 'Unassigned';
+    DateTime? selectedStartDate = widget.process.plannedStartDate;
+    DateTime? selectedEndDate = widget.process.plannedEndDate;
 
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Assign Stage Operator', style: AppTextStyles.titleMedium),
+        builder: (ctx, setDialogState) {
+          final dialogTheme = Theme.of(ctx);
+          final isDarkDialog = dialogTheme.brightness == Brightness.dark;
+          final dialogTextPrimary = dialogTheme.colorScheme.onSurface;
+          final dialogTextSecondary =
+              isDarkDialog ? const Color(0xFFA6B6CB) : AppColors.textSecondary;
+
+          return AlertDialog(
+          title: Text(
+            'Assign Stage Operator',
+            style: AppTextStyles.titleMedium.copyWith(color: dialogTextPrimary),
+          ),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -114,24 +129,41 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
               children: [
                 Text(
                   'Select accountable employee for Step ${widget.process.sequence}: ${widget.process.name}',
-                  style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+                  style: AppTextStyles.bodySmall.copyWith(color: dialogTextSecondary),
                 ),
                 const SizedBox(height: 14),
                 DropdownButtonFormField<String?>(
                   initialValue: selectedUid != null && activeEmployees.any((e) => e.uid == selectedUid) ? selectedUid : null,
                   isExpanded: true,
+                  dropdownColor: dialogTheme.colorScheme.surface,
+                  style: AppTextStyles.bodyMedium.copyWith(color: dialogTextPrimary),
                   decoration: const InputDecoration(
                     labelText: 'Assigned Operator',
                     border: OutlineInputBorder(),
                     prefixIcon: Icon(Icons.person_pin_rounded),
                   ),
-                  hint: const Text('Unassigned', overflow: TextOverflow.ellipsis),
+                  hint: Text(
+                    'Unassigned',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: dialogTextSecondary),
+                  ),
                   items: [
-                    const DropdownMenuItem<String?>(value: null, child: Text('Unassigned', overflow: TextOverflow.ellipsis)),
+                    DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text(
+                        'Unassigned',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: dialogTextPrimary),
+                      ),
+                    ),
                     ...activeEmployees.map(
                       (e) => DropdownMenuItem<String?>(
                         value: e.uid,
-                        child: Text('${e.fullName} (${e.role.value})', overflow: TextOverflow.ellipsis),
+                        child: Text(
+                          '${e.fullName} (${e.role.value})',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: dialogTextPrimary),
+                        ),
                       ),
                     ),
                   ],
@@ -145,6 +177,21 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                       }
                     });
                   },
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Allotted Stage Schedule (Optional)',
+                  style: AppTextStyles.labelSmall.copyWith(
+                    color: dialogTextSecondary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                StageDateRangeFields(
+                  startDate: selectedStartDate,
+                  endDate: selectedEndDate,
+                  onStartDateChanged: (d) => setDialogState(() => selectedStartDate = d),
+                  onEndDateChanged: (d) => setDialogState(() => selectedEndDate = d),
                 ),
               ],
             ),
@@ -163,11 +210,14 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                       processId: widget.process.id,
                       employeeUid: selectedUid ?? '',
                       employeeName: selectedName,
+                      plannedStartDate: selectedStartDate,
+                      plannedEndDate: selectedEndDate,
+                      updatePlannedDates: true,
                     );
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('Stage operator updated to $selectedName!'),
+                      content: Text('Stage operator & schedule updated for $selectedName!'),
                       backgroundColor: AppColors.secondary,
                     ),
                   );
@@ -176,7 +226,8 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
               child: const Text('Confirm'),
             ),
           ],
-        ),
+        );
+        },
       ),
     );
   }
@@ -205,17 +256,44 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
       }
     }
 
-    final isUnlocked = widget.process.isUnlocked(resolvedStatuses);
-    final statusColor = _getStatusColor(widget.process.status);
+    final currentProcess = (allProcessesAsync.value ?? const <OrderProcessModel>[])
+            .where((p) => p.id == widget.process.id)
+            .firstOrNull ??
+        widget.process;
+
+    final isUnlocked = currentProcess.isUnlocked(resolvedStatuses);
+    final statusColor = _getStatusColor(currentProcess.status);
     final updatesAsync = ref.watch(processUpdatesStreamProvider((
       orderId: _effectiveOrderId,
       processId: widget.process.id,
     )));
+    final hasOpenRework = currentProcess.status == 'REWORK_REQUIRED' ||
+        (updatesAsync.value?.any((u) => u.isReworkOpen) ?? false);
 
     final screenWidth = MediaQuery.sizeOf(context).width;
     final screenHeight = MediaQuery.sizeOf(context).height;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final tokens = context.adminTokens;
+    final isDark = theme.brightness == Brightness.dark;
+    final textPrimary = colorScheme.onSurface;
+    final textSecondary = isDark ? const Color(0xFFA6B6CB) : AppColors.textSecondary;
+    final mutedCardBg = isDark
+        ? colorScheme.surfaceContainerHighest
+        : AppColors.surfaceVariant.withValues(alpha: 0.5);
+    final formCardBg = isDark ? const Color(0xFF0E1728) : AppColors.surface;
+    final borderColor = colorScheme.outline;
+    final dangerColor = tokens.danger;
+    final warningColor = tokens.warning;
+    final successColor = tokens.success;
+    final infoColor = tokens.info;
+    final primaryActionBg = isDark ? const Color(0xFF0F766E) : AppColors.primary;
 
     return AlertDialog(
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: screenWidth < 600 ? 16 : 40,
+        vertical: 24,
+      ),
       titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
       contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       actionsPadding: const EdgeInsets.all(16),
@@ -226,12 +304,12 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
-            runSpacing: 4,
+            runSpacing: 6,
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppColors.primary,
+                  color: const Color(0xFF0F766E),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
@@ -250,7 +328,7 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                   border: Border.all(color: statusColor.withValues(alpha: 0.3)),
                 ),
                 child: Text(
-                  widget.process.status.replaceAll('_', ' '),
+                  currentProcess.status.replaceAll('_', ' '),
                   style: AppTextStyles.labelSmall.copyWith(
                     color: statusColor,
                     fontWeight: FontWeight.w700,
@@ -262,11 +340,14 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                   final productsAsync = ref.watch(productsStreamProvider);
                   final products = productsAsync.value ?? [];
                   final target = widget.order.productName.trim().toLowerCase();
+                  final baseTarget = ProductionOrder.baseProductName(widget.order.productName).toLowerCase();
 
                   final matchingProduct = products.firstWhere(
-                    (p) =>
-                        p.name.trim().toLowerCase() == target ||
-                        p.partCode.trim().toLowerCase() == target,
+                    (p) {
+                      final n = p.name.trim().toLowerCase();
+                      final c = p.partCode.trim().toLowerCase();
+                      return n == target || c == target || n == baseTarget || c == baseTarget;
+                    },
                     orElse: () => ProductModel(
                       id: widget.order.productName.trim().replaceAll(RegExp(r'\s+'), '_'),
                       partCode: widget.order.productName.trim(),
@@ -303,7 +384,10 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                         if (hasBom) {
                           showDialog(
                             context: context,
-                            builder: (_) => ProductBomViewerSheet(product: matchingProduct),
+                            builder: (_) => ProductBomViewerSheet(
+                              product: matchingProduct,
+                              initialBomId: widget.order.bomId,
+                            ),
                           );
                         } else {
                           showDialog(
@@ -339,7 +423,12 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                     );
                   }
 
-                  final activeBom = boms.firstWhere((b) => b.isActive, orElse: () => boms.first);
+                  final activeBom = (widget.order.bomId != null && widget.order.bomId!.isNotEmpty)
+                      ? boms.firstWhere(
+                          (b) => b.id == widget.order.bomId,
+                          orElse: () => boms.firstWhere((b) => b.isActive, orElse: () => boms.first),
+                        )
+                      : boms.firstWhere((b) => b.isActive, orElse: () => boms.first);
                   int allocatedCount = 0;
                   try {
                     allocatedCount = widget.process.selectedBomItemIds.length;
@@ -405,7 +494,9 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                   },
                 ),
               ],
-              if (widget.process.sequence == 4) ...[
+              if (widget.process.sequence == 4 ||
+                  widget.process.name.toUpperCase().contains('M&G') ||
+                  widget.process.name.toUpperCase().contains('MILLING')) ...[
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.request_quote_rounded, size: 13, color: Color(0xFFEA580C)),
@@ -427,12 +518,12 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                   },
                 ),
               ],
-              if (widget.process.name.toUpperCase().contains('VMC') || widget.process.sequence == 9) ...[
+              if (widget.process.name.toUpperCase().contains('VMC')) ...[
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.receipt_long_rounded, size: 13, color: Color(0xFF0F766E)),
                   label: const Text(
-                    'VMC PO',
+                    'VMC Jobwork PO',
                     style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0F766E)),
                   ),
                   style: OutlinedButton.styleFrom(
@@ -449,19 +540,45 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                   },
                 ),
               ],
+              if (widget.process.name.toUpperCase().contains('W/C') ||
+                  widget.process.name.toUpperCase().contains('WIRE CUT')) ...[
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.receipt_long_rounded, size: 13, color: Color(0xFF7C3AED)),
+                  label: const Text(
+                    'W/C Jobwork PO',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF7C3AED)),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    visualDensity: VisualDensity.compact,
+                    side: const BorderSide(color: Color(0xFF7C3AED)),
+                  ),
+                  onPressed: () {
+                    JobworkPoDialog.show(
+                      context,
+                      order: widget.order,
+                      process: widget.process,
+                    );
+                  },
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 8),
           Text(
             widget.process.name,
-            style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800),
+            style: AppTextStyles.titleMedium.copyWith(
+              fontWeight: FontWeight.w800,
+              color: textPrimary,
+            ),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 2),
           Text(
             '${widget.order.orderNumber} • ${widget.order.productName}',
-            style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+            style: AppTextStyles.bodySmall.copyWith(color: textSecondary),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -470,7 +587,7 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
       content: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: min(520.0, screenWidth - 32),
-          maxHeight: min(600.0, screenHeight * 0.70),
+          maxHeight: min(600.0, screenHeight * 0.72),
         ),
         child: SizedBox(
           width: double.maxFinite,
@@ -485,19 +602,19 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                   margin: const EdgeInsets.only(bottom: 12),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppColors.errorLight.withValues(alpha: 0.3),
+                    color: dangerColor.withValues(alpha: isDark ? 0.14 : 0.10),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppColors.error.withValues(alpha: 0.4)),
+                    border: Border.all(color: dangerColor.withValues(alpha: 0.4)),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.lock_rounded, color: AppColors.error, size: 20),
+                      Icon(Icons.lock_rounded, color: dangerColor, size: 20),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           'STAGE LOCKED: Cannot advance until prerequisite Step(s) ${widget.process.dependsOnStepSequence.join(', ')} are completed and approved.',
                           style: AppTextStyles.bodySmall.copyWith(
-                            color: AppColors.error,
+                            color: dangerColor,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -513,14 +630,14 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                   margin: const EdgeInsets.only(bottom: 12),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppColors.warningLight.withValues(alpha: 0.3),
+                    color: warningColor.withValues(alpha: isDark ? 0.14 : 0.12),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
+                    border: Border.all(color: warningColor.withValues(alpha: 0.4)),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.assignment_return_rounded, color: AppColors.warning, size: 20),
+                      Icon(Icons.assignment_return_rounded, color: warningColor, size: 20),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
@@ -529,14 +646,14 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                             Text(
                               'SUPERVISOR REWORK REQUIRED',
                               style: AppTextStyles.labelSmall.copyWith(
-                                color: AppColors.warning,
+                                color: warningColor,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               widget.process.reworkReason,
-                              style: AppTextStyles.bodySmall.copyWith(color: AppColors.textPrimary),
+                              style: AppTextStyles.bodySmall.copyWith(color: textPrimary),
                             ),
                           ],
                         ),
@@ -549,27 +666,33 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceVariant.withValues(alpha: 0.4),
+                  color: mutedCardBg,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.border),
+                  border: Border.all(color: borderColor),
                 ),
                 child: Column(
                   children: [
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        Text(
-                          'Batch Progress',
-                          style: AppTextStyles.titleSmall,
-                        ),
-                        Text(
-                          '${widget.process.completedQty} / ${widget.process.targetQty} ${widget.order.unit}',
-                          style: AppTextStyles.titleSmall.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                      ],
+                    SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                            'Batch Progress',
+                            style: AppTextStyles.titleSmall.copyWith(color: textPrimary),
+                          ),
+                          Text(
+                            '${widget.process.completedQty} / ${widget.process.targetQty} ${widget.order.unit}',
+                            style: AppTextStyles.titleSmall.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 8),
                     ClipRRect(
@@ -579,84 +702,101 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                             ? (widget.process.completedQty / widget.process.targetQty).clamp(0.0, 1.0)
                             : 0.0,
                         minHeight: 8,
-                        backgroundColor: AppColors.borderSubtle,
+                        backgroundColor: isDark ? const Color(0xFF334155) : AppColors.borderSubtle,
                         valueColor: AlwaysStoppedAnimation<Color>(statusColor),
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        Consumer(
-                          builder: (context, ref, _) {
-                            final employeesAsync = ref.watch(employeesStreamProvider);
-                            final employees = employeesAsync.value ?? [];
-                            final activeEmployees = employees.where((e) => e.isActive).toList();
+                    SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          Consumer(
+                            builder: (context, ref, _) {
+                              final employeesAsync = ref.watch(employeesStreamProvider);
+                              final employees = employeesAsync.value ?? [];
+                              final activeEmployees = employees.where((e) => e.isActive).toList();
 
-                            if (!isAdmin) {
-                              return Text(
-                                'Assigned: ${widget.process.assignedEmployeeName.isNotEmpty ? widget.process.assignedEmployeeName : "Unassigned"}',
-                                style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
-                              );
-                            }
+                              if (!isAdmin) {
+                                return Text(
+                                  'Assigned: ${widget.process.assignedEmployeeName.isNotEmpty ? widget.process.assignedEmployeeName : "Unassigned"}',
+                                  style: AppTextStyles.bodySmall.copyWith(color: textSecondary),
+                                );
+                              }
 
-                            return InkWell(
-                              borderRadius: BorderRadius.circular(4),
-                              onTap: () => _showChangeOperatorDialog(context, orgId, activeEmployees),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.person_pin_rounded, size: 14, color: AppColors.primary),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    'Operator: ${widget.process.assignedEmployeeName.isNotEmpty ? widget.process.assignedEmployeeName : "Unassigned"}',
-                                    style: AppTextStyles.bodySmall.copyWith(
-                                      color: AppColors.primary,
-                                      fontWeight: FontWeight.w700,
+                              return InkWell(
+                                borderRadius: BorderRadius.circular(4),
+                                onTap: () => _showChangeOperatorDialog(context, orgId, activeEmployees),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.person_pin_rounded, size: 14, color: colorScheme.primary),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        'Operator: ${widget.process.assignedEmployeeName.isNotEmpty ? widget.process.assignedEmployeeName : "Unassigned"}',
+                                        style: AppTextStyles.bodySmall.copyWith(
+                                          color: colorScheme.primary,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  const Icon(Icons.edit_outlined, size: 12, color: AppColors.primary),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                        if (widget.process.dueAt != null)
-                          Text(
-                            'Due: ${FactoryDateUtils.formatFactoryDate(widget.process.dueAt!)}',
-                            style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+                                    const SizedBox(width: 4),
+                                    Icon(Icons.edit_outlined, size: 12, color: colorScheme.primary),
+                                  ],
+                                ),
+                              );
+                            },
                           ),
-                      ],
+                          if (widget.process.dueAt != null)
+                            Text(
+                              'Due: ${FactoryDateUtils.formatFactoryDate(widget.process.dueAt!)}',
+                              style: AppTextStyles.bodySmall.copyWith(color: textSecondary),
+                            ),
+                        ],
+                      ),
                     ),
+                    if (widget.process.startedAt != null ||
+                        widget.process.effectiveCompletedAt != null ||
+                        widget.process.plannedStartDate != null ||
+                        widget.process.plannedEndDate != null) ...[
+                      const SizedBox(height: 10),
+                      const Divider(height: 1),
+                      const SizedBox(height: 8),
+                      _StageTimestampSummary(process: widget.process),
+                    ],
                   ],
                 ),
               ),
               const SizedBox(height: 16),
 
               // Station Actions Section
-              Text('Station Actions', style: AppTextStyles.titleSmall),
+              Text(
+                'Station Actions',
+                style: AppTextStyles.titleSmall.copyWith(color: textPrimary),
+              ),
               const SizedBox(height: 8),
 
               if (!canPerformActions) ...[
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceVariant.withValues(alpha: 0.5),
+                    color: mutedCardBg,
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: borderColor),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.lock_outline_rounded, color: AppColors.textSecondary, size: 18),
+                      Icon(Icons.lock_outline_rounded, color: textSecondary, size: 18),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'Station actions are reserved for the assigned operator (${widget.process.assignedEmployeeName.isNotEmpty ? widget.process.assignedEmployeeName : "Unassigned"}) or administrators.',
-                          style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+                          style: AppTextStyles.bodySmall.copyWith(color: textSecondary),
                         ),
                       ),
                     ],
@@ -670,13 +810,13 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppColors.successLight.withValues(alpha: 0.15),
+                      color: successColor.withValues(alpha: isDark ? 0.14 : 0.10),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.success.withValues(alpha: 0.3)),
+                      border: Border.all(color: successColor.withValues(alpha: 0.35)),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.check_circle_rounded, color: AppColors.success, size: 22),
+                        Icon(Icons.check_circle_rounded, color: successColor, size: 22),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
@@ -685,14 +825,14 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                               Text(
                                 'Stage Operations Completed',
                                 style: AppTextStyles.labelMedium.copyWith(
-                                  color: AppColors.success,
+                                  color: successColor,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 'All work and quality checks for this stage are signed off and verified.',
-                                style: AppTextStyles.bodySmall.copyWith(color: AppColors.textPrimary),
+                                style: AppTextStyles.bodySmall.copyWith(color: textPrimary),
                               ),
                             ],
                           ),
@@ -705,13 +845,13 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppColors.warningLight.withValues(alpha: 0.2),
+                      color: warningColor.withValues(alpha: isDark ? 0.14 : 0.12),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
+                      border: Border.all(color: warningColor.withValues(alpha: 0.4)),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.hourglass_top_rounded, color: AppColors.warning, size: 20),
+                        Icon(Icons.hourglass_top_rounded, color: warningColor, size: 20),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
@@ -720,14 +860,14 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                               Text(
                                 'Awaiting Supervisor Approval',
                                 style: AppTextStyles.labelMedium.copyWith(
-                                  color: AppColors.warning,
+                                  color: warningColor,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 'Stage has been submitted for review. Awaiting quality sign-off to unlock the next manufacturing stage.',
-                                style: AppTextStyles.bodySmall.copyWith(color: AppColors.textPrimary),
+                                style: AppTextStyles.bodySmall.copyWith(color: textPrimary),
                               ),
                             ],
                           ),
@@ -742,7 +882,7 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                   runSpacing: 8,
                   children: [
                     // 1. Start Stage Button
-                    if (widget.process.isNotStarted || widget.process.status == 'ASSIGNED') ...[
+                    if (currentProcess.isNotStarted || currentProcess.status == 'ASSIGNED') ...[
                       ElevatedButton.icon(
                         onPressed: (!isUnlocked || _isSaving)
                             ? null
@@ -766,7 +906,19 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                     ],
 
                     // 2. Active Stage Buttons (IN_PROGRESS or REWORK_REQUIRED)
-                    if (widget.process.isInProgress || widget.process.status == 'REWORK_REQUIRED') ...[
+                    if (currentProcess.isInProgress || currentProcess.status == 'REWORK_REQUIRED') ...[
+                      if (currentProcess.status == 'REWORK_REQUIRED' && user != null)
+                        ElevatedButton.icon(
+                          onPressed: _isSaving
+                              ? null
+                              : () => _handleReworkDone(orgId: orgId, user: user),
+                          icon: const Icon(Icons.task_alt_rounded, size: 18),
+                          label: const Text('Rework Done'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF0F766E),
+                            foregroundColor: Colors.white,
+                          ),
+                        ),
                       ElevatedButton.icon(
                         onPressed: _isSaving
                             ? null
@@ -777,7 +929,7 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                         icon: const Icon(Icons.add_task_rounded, size: 18),
                         label: Text(_showLogOutputForm ? 'Hide Log Form' : 'Log Output (+Qty)'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
+                          backgroundColor: primaryActionBg,
                           foregroundColor: Colors.white,
                         ),
                       ),
@@ -791,7 +943,8 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                         icon: const Icon(Icons.pause_circle_outline_rounded, size: 18),
                         label: Text(_showBlockerForm ? 'Hide Form' : 'Report Blocker'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.error,
+                          foregroundColor: dangerColor,
+                          side: BorderSide(color: dangerColor.withValues(alpha: 0.6)),
                         ),
                       ),
                       ElevatedButton.icon(
@@ -816,7 +969,7 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                     ],
 
                     // 3. Pending Approval Actions
-                    if (widget.process.status == 'PENDING_APPROVAL') ...[
+                    if (currentProcess.status == 'PENDING_APPROVAL') ...[
                       ElevatedButton.icon(
                         onPressed: _isSaving
                             ? null
@@ -827,7 +980,7 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                         icon: const Icon(Icons.add_comment_outlined, size: 18),
                         label: Text(_showLogOutputForm ? 'Hide Form' : 'Add Note / Remark'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
+                          backgroundColor: primaryActionBg,
                           foregroundColor: Colors.white,
                         ),
                       ),
@@ -836,7 +989,7 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                         icon: const Icon(Icons.undo_rounded, size: 18),
                         label: const Text('Return to In Progress'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.textSecondary,
+                          foregroundColor: textSecondary,
                         ),
                       ),
                       if (isAdmin) ...[
@@ -861,7 +1014,7 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                     ],
 
                     // 4. Completed Stage Actions
-                    if (widget.process.isCompleted) ...[
+                    if (currentProcess.isCompleted) ...[
                       ElevatedButton.icon(
                         onPressed: _isSaving
                             ? null
@@ -872,7 +1025,7 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                         icon: const Icon(Icons.note_add_outlined, size: 18),
                         label: Text(_showLogOutputForm ? 'Hide Form' : 'Log Output / Note'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
+                          backgroundColor: primaryActionBg,
                           foregroundColor: Colors.white,
                         ),
                       ),
@@ -897,7 +1050,7 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                     ],
 
                     // 5. Resume from Blocked
-                    if (widget.process.status == 'BLOCKED')
+                    if (currentProcess.status == 'BLOCKED')
                       ElevatedButton.icon(
                         onPressed: _isSaving ? null : () => _handleTransitionStatus('IN_PROGRESS'),
                         icon: const Icon(Icons.play_arrow_rounded, size: 18),
@@ -916,76 +1069,118 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: formCardBg,
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.primary.withValues(alpha: 0.4)),
+                      border: Border.all(color: colorScheme.primary.withValues(alpha: 0.45)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           widget.process.isCompleted ? 'Log Audit Entry / Remarks' : 'Log Daily Output',
-                          style: AppTextStyles.titleSmall,
+                          style: AppTextStyles.titleSmall.copyWith(color: textPrimary),
                         ),
                         const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(
-                              flex: 2,
-                              child: TextFormField(
-                                controller: _deltaQtyController,
-                                keyboardType: TextInputType.number,
-                                decoration: InputDecoration(
-                                  labelText: 'Produced Today *',
-                                  suffixText: widget.order.unit,
-                                  border: const OutlineInputBorder(),
-                                ),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final stackFields = constraints.maxWidth < 290;
+                            final qtyField = TextFormField(
+                              controller: _deltaQtyController,
+                              keyboardType: TextInputType.number,
+                              style: TextStyle(color: textPrimary),
+                              decoration: InputDecoration(
+                                labelText: 'Produced Today *',
+                                suffixText: widget.order.unit,
+                                border: const OutlineInputBorder(),
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              flex: 2,
-                              child: TextFormField(
-                                controller: _hoursSpentController,
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                decoration: const InputDecoration(
-                                  labelText: 'Hours Spent',
-                                  suffixText: 'hrs',
-                                  border: OutlineInputBorder(),
-                                ),
+                            );
+                            final hoursField = TextFormField(
+                              controller: _hoursSpentController,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              style: TextStyle(color: textPrimary),
+                              decoration: const InputDecoration(
+                                labelText: 'Hours Spent',
+                                suffixText: 'hrs',
+                                border: OutlineInputBorder(),
                               ),
-                            ),
-                          ],
+                            );
+                            if (stackFields) {
+                              return Column(
+                                children: [
+                                  qtyField,
+                                  const SizedBox(height: 10),
+                                  hoursField,
+                                ],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                Expanded(child: qtyField),
+                                const SizedBox(width: 10),
+                                Expanded(child: hoursField),
+                              ],
+                            );
+                          },
                         ),
                         const SizedBox(height: 10),
                         TextFormField(
                           controller: _notesController,
                           maxLines: 2,
+                          style: TextStyle(color: textPrimary),
                           decoration: const InputDecoration(
                             labelText: 'Daily Progress Notes / Station Remarks',
                             border: OutlineInputBorder(),
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            TextButton(
-                              onPressed: () => setState(() => _showLogOutputForm = false),
-                              child: const Text('Cancel'),
-                            ),
-                            const SizedBox(width: 8),
-                            ElevatedButton(
-                              onPressed: _isSaving ? null : _saveDailyUpdate,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primary,
-                                foregroundColor: Colors.white,
+                        if (hasOpenRework) ...[
+                          const SizedBox(height: 6),
+                          CheckboxListTile(
+                            value: _markReworkDoneOnLog,
+                            onChanged: _isSaving
+                                ? null
+                                : (v) => setState(() => _markReworkDoneOnLog = v ?? true),
+                            contentPadding: EdgeInsets.zero,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            dense: true,
+                            title: Text(
+                              'Mark Rework Done with this daily output log',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: textPrimary,
                               ),
-                              child: _isSaving
-                                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                  : Text(widget.process.isCompleted ? 'Save Audit Entry' : 'Save Output Entry'),
                             ),
-                          ],
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            alignment: WrapAlignment.end,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              TextButton(
+                                onPressed: () => setState(() => _showLogOutputForm = false),
+                                child: const Text('Cancel'),
+                              ),
+                              ElevatedButton(
+                                onPressed: _isSaving
+                                    ? null
+                                    : () => _saveDailyUpdate(
+                                          markReworkDone: hasOpenRework && _markReworkDoneOnLog,
+                                        ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: primaryActionBg,
+                                  foregroundColor: Colors.white,
+                                ),
+                                child: _isSaving
+                                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                    : Text(currentProcess.isCompleted ? 'Save Audit Entry' : 'Save Output Entry'),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -996,18 +1191,22 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: formCardBg,
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.error.withValues(alpha: 0.4)),
+                      border: Border.all(color: dangerColor.withValues(alpha: 0.45)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Report Station Blocker', style: AppTextStyles.titleSmall.copyWith(color: AppColors.error)),
-                        const SizedBox(height: 8),
+                        Text(
+                          'Report Station Blocker',
+                          style: AppTextStyles.titleSmall.copyWith(color: dangerColor),
+                        ),
+                        const SizedBox(height: 10),
                         TextFormField(
                           controller: _blockerReasonController,
                           maxLines: 2,
+                          style: TextStyle(color: textPrimary),
                           decoration: const InputDecoration(
                             labelText: 'Reason for hold/blocker *',
                             hintText: 'e.g. Tooling wear, raw material delay, power interruption',
@@ -1015,25 +1214,30 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                           ),
                         ),
                         const SizedBox(height: 12),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            TextButton(
-                              onPressed: () => setState(() => _showBlockerForm = false),
-                              child: const Text('Cancel'),
-                            ),
-                            const SizedBox(width: 8),
-                            ElevatedButton(
-                              onPressed: _isSaving ? null : _saveBlockerUpdate,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.error,
-                                foregroundColor: Colors.white,
+                        SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            alignment: WrapAlignment.end,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              TextButton(
+                                onPressed: () => setState(() => _showBlockerForm = false),
+                                child: const Text('Cancel'),
                               ),
-                              child: _isSaving
-                                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                  : const Text('Halt & Mark Blocked'),
-                            ),
-                          ],
+                              ElevatedButton(
+                                onPressed: _isSaving ? null : _saveBlockerUpdate,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.error,
+                                  foregroundColor: Colors.white,
+                                ),
+                                child: _isSaving
+                                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                    : const Text('Halt & Mark Blocked'),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -1045,7 +1249,10 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
               if (isAdmin) ...[
                 const Divider(),
                 const SizedBox(height: 8),
-                Text('Supervisor / Quality Sign-off', style: AppTextStyles.titleSmall),
+                Text(
+                  'Supervisor / Quality Sign-off',
+                  style: AppTextStyles.titleSmall.copyWith(color: textPrimary),
+                ),
                 const SizedBox(height: 8),
 
                 if (widget.process.isCompleted) ...[
@@ -1053,18 +1260,18 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                     padding: const EdgeInsets.all(10),
                     margin: const EdgeInsets.only(bottom: 10),
                     decoration: BoxDecoration(
-                      color: AppColors.successLight.withValues(alpha: 0.15),
+                      color: successColor.withValues(alpha: isDark ? 0.14 : 0.10),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.success.withValues(alpha: 0.25)),
+                      border: Border.all(color: successColor.withValues(alpha: 0.3)),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.verified_user_rounded, color: AppColors.success, size: 18),
+                        Icon(Icons.verified_user_rounded, color: successColor, size: 18),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'Quality sign-off verified. Stage marked complete and approved.',
-                            style: AppTextStyles.bodySmall.copyWith(color: AppColors.success, fontWeight: FontWeight.w600),
+                            style: AppTextStyles.bodySmall.copyWith(color: successColor, fontWeight: FontWeight.w600),
                           ),
                         ),
                       ],
@@ -1077,26 +1284,33 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                     padding: const EdgeInsets.all(10),
                     margin: const EdgeInsets.only(bottom: 10),
                     decoration: BoxDecoration(
-                      color: AppColors.warningLight.withValues(alpha: 0.3),
+                      color: warningColor.withValues(alpha: isDark ? 0.14 : 0.12),
                       borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: warningColor.withValues(alpha: 0.35)),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.rate_review_rounded, color: AppColors.warning, size: 20),
+                        Icon(Icons.rate_review_rounded, color: warningColor, size: 20),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'Stage submitted by operator. Awaiting your approval to unlock the next manufacturing stage.',
-                            style: AppTextStyles.bodySmall.copyWith(fontWeight: FontWeight.w600),
+                            style: AppTextStyles.bodySmall.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: textPrimary,
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton.icon(
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        ElevatedButton.icon(
                           onPressed: _isSaving ? null : () => _handleAdminApprove(orgId, user!),
                           icon: const Icon(Icons.check_circle_rounded, size: 18),
                           label: const Text('Approve Stage'),
@@ -1105,19 +1319,17 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                             foregroundColor: Colors.white,
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: OutlinedButton.icon(
+                        OutlinedButton.icon(
                           onPressed: _isSaving ? null : () => _showRejectDialog(orgId, user!),
                           icon: const Icon(Icons.cancel_outlined, size: 18),
                           label: const Text('Request Rework'),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.error,
+                            foregroundColor: dangerColor,
+                            side: BorderSide(color: dangerColor.withValues(alpha: 0.6)),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -1137,12 +1349,18 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
               // Daily Updates Audit Stream
               const Divider(),
               const SizedBox(height: 8),
-              Text('Stage Daily Logs & Audit Trail', style: AppTextStyles.titleSmall),
+              Text(
+                'Stage Daily Logs & Audit Trail',
+                style: AppTextStyles.titleSmall.copyWith(color: textPrimary),
+              ),
               const SizedBox(height: 8),
 
               updatesAsync.when(
                 loading: () => const LoadingWidget(message: 'Loading updates...'),
-                error: (e, _) => Text('Error loading updates: $e', style: AppTextStyles.bodySmall),
+                error: (e, _) => Text(
+                  'Error loading updates: $e',
+                  style: AppTextStyles.bodySmall.copyWith(color: dangerColor),
+                ),
                 data: (updates) {
                   if (updates.isEmpty) {
                     return Container(
@@ -1150,7 +1368,7 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                       alignment: Alignment.center,
                       child: Text(
                         'No daily updates logged for this stage yet.',
-                        style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+                        style: AppTextStyles.bodySmall.copyWith(color: textSecondary),
                       ),
                     );
                   }
@@ -1163,44 +1381,200 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                         if (i > 0) const SizedBox(height: 8),
                         () {
                           final u = updates[i];
-                          final isRework = u.hasBlocker;
+                          final isOpenBlocker = u.isBlockerOpen;
+                          final isResolved = u.isBlockerResolved;
+                          final isSkipped = u.isBlockerSkipped;
+                          final isReworkOpen = u.isReworkOpen;
+                          final isReworkDone = u.isReworkDone;
+
+                          final Color cardBg = (isOpenBlocker || isReworkOpen)
+                              ? dangerColor.withValues(alpha: isDark ? 0.14 : 0.08)
+                              : ((isResolved || isReworkDone)
+                                  ? successColor.withValues(alpha: isDark ? 0.14 : 0.10)
+                                  : mutedCardBg);
+                          final Color cardBorder = (isOpenBlocker || isReworkOpen)
+                              ? dangerColor.withValues(alpha: 0.4)
+                              : ((isResolved || isReworkDone)
+                                  ? successColor.withValues(alpha: 0.4)
+                                  : borderColor);
 
                           return Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: isRework ? AppColors.errorLight.withValues(alpha: 0.15) : AppColors.surface,
+                              color: cardBg,
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: isRework ? AppColors.error.withValues(alpha: 0.3) : AppColors.border,
-                              ),
+                              border: Border.all(color: cardBorder),
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Expanded(
-                                      child: Row(
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: Wrap(
+                                    alignment: WrapAlignment.spaceBetween,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    children: [
+                                      Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           Icon(
-                                            isRework ? Icons.warning_amber_rounded : Icons.verified_rounded,
+                                            isOpenBlocker
+                                                ? Icons.warning_amber_rounded
+                                                : (isReworkOpen
+                                                    ? Icons.assignment_return_outlined
+                                                    : (isSkipped
+                                                        ? Icons.skip_next_rounded
+                                                        : Icons.verified_rounded)),
                                             size: 16,
-                                            color: isRework ? AppColors.error : AppColors.secondary,
+                                            color: (isOpenBlocker || isReworkOpen)
+                                                ? dangerColor
+                                                : (isSkipped
+                                                    ? textSecondary
+                                                    : ((isResolved || isReworkDone)
+                                                        ? successColor
+                                                        : infoColor)),
                                           ),
                                           const SizedBox(width: 6),
                                           Flexible(
                                             child: Text(
                                               u.actorName,
-                                              style: AppTextStyles.labelSmall.copyWith(fontWeight: FontWeight.w700),
+                                              style: AppTextStyles.labelSmall.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                                color: textPrimary,
+                                              ),
                                               overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
                                         ],
                                       ),
-                                    ),
-                                    if (u.deltaCompletedQty > 0)
+                                    if (u.isReworkNote) ...[
+                                      if (isReworkDone)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.successLight,
+                                            borderRadius: BorderRadius.circular(4),
+                                          ),
+                                          child: Text(
+                                            'REWORK DONE',
+                                            style: AppTextStyles.labelSmall.copyWith(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppColors.success,
+                                            ),
+                                          ),
+                                        )
+                                      else if (canPerformActions && user != null)
+                                        OutlinedButton.icon(
+                                          onPressed: _isSaving
+                                              ? null
+                                              : () => _handleReworkDone(
+                                                    orgId: orgId,
+                                                    user: user,
+                                                    updateId: u.id,
+                                                  ),
+                                          icon: const Icon(Icons.task_alt_rounded, size: 13),
+                                          label: const Text('Rework Done'),
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: const Color(0xFF0F766E),
+                                            side: const BorderSide(color: Color(0xFF0F766E)),
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                            textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                                          ),
+                                        )
+                                      else
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.errorLight.withValues(alpha: 0.4),
+                                            borderRadius: BorderRadius.circular(4),
+                                          ),
+                                          child: Text(
+                                            'REWORK REQUIRED',
+                                            style: AppTextStyles.labelSmall.copyWith(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppColors.error,
+                                            ),
+                                          ),
+                                        ),
+                                    ] else if (u.hasBlocker) ...[
+                                      if (isResolved || isSkipped)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: isResolved
+                                                ? AppColors.successLight
+                                                : AppColors.textMuted.withValues(alpha: 0.15),
+                                            borderRadius: BorderRadius.circular(4),
+                                          ),
+                                          child: Text(
+                                            isResolved ? 'RESOLVED' : 'SKIPPED',
+                                            style: AppTextStyles.labelSmall.copyWith(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w800,
+                                              color: isResolved ? AppColors.success : AppColors.textSecondary,
+                                            ),
+                                          ),
+                                        )
+                                      else if (isAdmin && user != null)
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          children: [
+                                            OutlinedButton.icon(
+                                              onPressed: _isSaving
+                                                  ? null
+                                                  : () => _handleBlockerDecision(u, 'RESOLVED', orgId, user),
+                                              icon: const Icon(Icons.check_circle_outline_rounded, size: 13),
+                                              label: const Text('Resolved'),
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor: AppColors.success,
+                                                side: const BorderSide(color: AppColors.success),
+                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                                minimumSize: Size.zero,
+                                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                                textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                                              ),
+                                            ),
+                                            OutlinedButton.icon(
+                                              onPressed: _isSaving
+                                                  ? null
+                                                  : () => _handleBlockerDecision(u, 'SKIPPED', orgId, user),
+                                              icon: const Icon(Icons.skip_next_rounded, size: 13),
+                                              label: const Text('Skipped'),
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor: AppColors.textSecondary,
+                                                side: BorderSide(color: AppColors.textMuted.withValues(alpha: 0.6)),
+                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                                minimumSize: Size.zero,
+                                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                                textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                                              ),
+                                            ),
+                                          ],
+                                        )
+                                      else
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.errorLight.withValues(alpha: 0.4),
+                                            borderRadius: BorderRadius.circular(4),
+                                          ),
+                                          child: Text(
+                                            'OPEN BLOCKER',
+                                            style: AppTextStyles.labelSmall.copyWith(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppColors.error,
+                                            ),
+                                          ),
+                                        ),
+                                    ] else if (u.deltaCompletedQty > 0)
                                       Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                         decoration: BoxDecoration(
@@ -1217,28 +1591,53 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                                       ),
                                   ],
                                 ),
+                                ),
                                 if (u.notes.isNotEmpty) ...[
                                   const SizedBox(height: 4),
-                                  Text(u.notes, style: AppTextStyles.bodySmall),
+                                  Text(
+                                    u.notes,
+                                    style: AppTextStyles.bodySmall.copyWith(color: textPrimary),
+                                  ),
                                 ],
                                 const SizedBox(height: 4),
-                                Wrap(
-                                  alignment: WrapAlignment.spaceBetween,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  spacing: 8,
-                                  runSpacing: 4,
-                                  children: [
-                                    if (u.hoursSpent != null && u.hoursSpent! > 0)
-                                      Text(
-                                        'Hours: ${u.hoursSpent} hrs',
-                                        style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary),
-                                      ),
-                                    if (u.createdAt != null)
-                                      Text(
-                                        FactoryDateUtils.formatFactoryDate(u.createdAt!),
-                                        style: AppTextStyles.labelSmall.copyWith(color: AppColors.textMuted),
-                                      ),
-                                  ],
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: Wrap(
+                                    alignment: WrapAlignment.spaceBetween,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    spacing: 8,
+                                    runSpacing: 4,
+                                    children: [
+                                      if (u.hoursSpent != null && u.hoursSpent! > 0)
+                                        Text(
+                                          'Hours: ${u.hoursSpent} hrs',
+                                          style: AppTextStyles.labelSmall.copyWith(color: textSecondary),
+                                        ),
+                                      if ((isResolved || isSkipped) &&
+                                          (u.blockerResolvedByName ?? '').isNotEmpty)
+                                        Text(
+                                          '${isResolved ? "Resolved" : "Skipped"} by ${u.blockerResolvedByName}',
+                                          style: AppTextStyles.labelSmall.copyWith(
+                                            color: isResolved ? successColor : textSecondary,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      if (isReworkDone &&
+                                          (u.reworkCompletedByName ?? '').isNotEmpty)
+                                        Text(
+                                          'Rework done by ${u.reworkCompletedByName}',
+                                          style: AppTextStyles.labelSmall.copyWith(
+                                            color: successColor,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      if (u.createdAt != null)
+                                        Text(
+                                          FactoryDateUtils.formatFactoryDate(u.createdAt!),
+                                          style: AppTextStyles.labelSmall.copyWith(color: textSecondary),
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),
@@ -1275,6 +1674,8 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
             orderId: _effectiveOrderId,
             processId: widget.process.id,
             newStatus: newStatus,
+            actorUid: user.uid,
+            actorName: user.fullName,
           );
       if (mounted) {
         Navigator.pop(context);
@@ -1294,7 +1695,7 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
     }
   }
 
-  Future<void> _saveDailyUpdate() async {
+  Future<void> _saveDailyUpdate({bool markReworkDone = false}) async {
     final user = ref.read(authStateProvider).user;
     if (user == null) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -1303,7 +1704,7 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
     final hours = double.tryParse(_hoursSpentController.text.trim());
     final notes = _notesController.text.trim();
 
-    if (delta <= 0 && notes.isEmpty) {
+    if (!markReworkDone && delta <= 0 && notes.isEmpty) {
       messenger.showSnackBar(
         const SnackBar(content: Text('Please specify units produced or progress notes.')),
       );
@@ -1312,21 +1713,34 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
 
     setState(() => _isSaving = true);
     try {
-      final update = ProcessUpdateModel(
-        id: '',
-        actorUid: user.uid,
-        actorName: user.fullName,
-        deltaCompletedQty: delta,
-        hoursSpent: hours,
-        notes: notes,
-      );
+      if (markReworkDone) {
+        await ref.read(productionRepositoryProvider).markReworkDone(
+              orgId: user.organizationId,
+              orderId: _effectiveOrderId,
+              processId: widget.process.id,
+              workerUid: user.uid,
+              workerName: user.fullName,
+              deltaCompletedQty: delta,
+              hoursSpent: hours,
+              note: notes,
+            );
+      } else {
+        final update = ProcessUpdateModel(
+          id: '',
+          actorUid: user.uid,
+          actorName: user.fullName,
+          deltaCompletedQty: delta,
+          hoursSpent: hours,
+          notes: notes,
+        );
 
-      await ref.read(productionRepositoryProvider).logProcessUpdate(
-            orgId: user.organizationId,
-            orderId: _effectiveOrderId,
-            processId: widget.process.id,
-            update: update,
-          );
+        await ref.read(productionRepositoryProvider).logProcessUpdate(
+              orgId: user.organizationId,
+              orderId: _effectiveOrderId,
+              processId: widget.process.id,
+              update: update,
+            );
+      }
 
       if (mounted) {
         setState(() {
@@ -1337,7 +1751,11 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
         });
         messenger.showSnackBar(
           SnackBar(
-            content: Text('Logged output: +$delta ${widget.order.unit}'),
+            content: Text(
+              markReworkDone
+                  ? 'Marked Rework Done & logged daily output (+$delta ${widget.order.unit})!'
+                  : 'Logged output: +$delta ${widget.order.unit}',
+            ),
             backgroundColor: AppColors.success,
             behavior: SnackBarBehavior.floating,
           ),
@@ -1398,6 +1816,83 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
       messenger.showSnackBar(
         SnackBar(content: Text('Error marking blocker: $e'), backgroundColor: AppColors.error),
       );
+    }
+  }
+
+  Future<void> _handleBlockerDecision(
+    ProcessUpdateModel update,
+    String resolutionStatus,
+    String orgId,
+    AppUserModel user,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _isSaving = true);
+    try {
+      await ref.read(productionRepositoryProvider).resolveOrSkipBlockerUpdate(
+            orgId: orgId,
+            orderId: _effectiveOrderId,
+            processId: widget.process.id,
+            updateId: update.id,
+            resolutionStatus: resolutionStatus,
+            adminUid: user.uid,
+            adminName: user.fullName,
+          );
+      if (mounted) {
+        setState(() => _isSaving = false);
+        final isResolved = resolutionStatus.toUpperCase() == 'RESOLVED';
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              isResolved ? 'Blocker marked Resolved.' : 'Blocker report Skipped.',
+            ),
+            backgroundColor: isResolved ? AppColors.success : AppColors.secondary,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isSaving = false);
+        messenger.showSnackBar(
+          SnackBar(content: Text('Failed to update blocker report: $e'), backgroundColor: AppColors.error),
+        );
+      }
+    }
+  }
+
+  Future<void> _handleReworkDone({
+    required String orgId,
+    required AppUserModel user,
+    String? updateId,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _isSaving = true);
+    try {
+      await ref.read(productionRepositoryProvider).markReworkDone(
+            orgId: orgId,
+            orderId: _effectiveOrderId,
+            processId: widget.process.id,
+            updateId: updateId,
+            workerUid: user.uid,
+            workerName: user.fullName,
+          );
+      if (mounted) {
+        setState(() => _isSaving = false);
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Rework marked done and logged in daily audit trail.'),
+            backgroundColor: AppColors.success,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isSaving = false);
+        messenger.showSnackBar(
+          SnackBar(content: Text('Failed to mark rework done: $e'), backgroundColor: AppColors.error),
+        );
+      }
     }
   }
 
@@ -1574,22 +2069,28 @@ class _EmployeeAssignRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final employeesAsync = ref.watch(employeesStreamProvider);
     final messenger = ScaffoldMessenger.of(context);
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final textPrimary = theme.colorScheme.onSurface;
+    final textSecondary = isDark ? const Color(0xFFA6B6CB) : AppColors.textSecondary;
+    final cardBg = isDark ? theme.colorScheme.surfaceContainerHighest : const Color(0xFFF8FAFC);
+    final borderColor = theme.colorScheme.outline;
 
     if (!isAdmin) {
       return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
+          color: cardBg,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: borderColor),
         ),
         child: Row(
           children: [
-            const Icon(Icons.badge_outlined, size: 18, color: AppColors.primary),
+            Icon(Icons.badge_outlined, size: 18, color: theme.colorScheme.primary),
             const SizedBox(width: 8),
             Text(
               'Assigned Operator: ',
-              style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary),
+              style: AppTextStyles.labelSmall.copyWith(color: textSecondary),
             ),
             Expanded(
               child: Text(
@@ -1598,7 +2099,7 @@ class _EmployeeAssignRow extends ConsumerWidget {
                     : (currentAssignedUid.isNotEmpty ? currentAssignedUid : 'Unassigned (Shop-Floor Team)'),
                 style: AppTextStyles.labelSmall.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: currentAssignedName.isNotEmpty ? AppColors.textPrimary : AppColors.textMuted,
+                  color: currentAssignedName.isNotEmpty ? textPrimary : textSecondary,
                 ),
               ),
             ),
@@ -1616,23 +2117,23 @@ class _EmployeeAssignRow extends ConsumerWidget {
         return Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
+            color: cardBg,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: borderColor),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  const Icon(Icons.person_add_alt_1_rounded, size: 16, color: AppColors.primary),
+                  Icon(Icons.person_add_alt_1_rounded, size: 16, color: theme.colorScheme.primary),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       'Stage Operator Assignment (Admin Control)',
                       style: AppTextStyles.labelSmall.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                        color: textPrimary,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -1646,6 +2147,8 @@ class _EmployeeAssignRow extends ConsumerWidget {
                     ? currentAssignedUid
                     : '',
                 isExpanded: true,
+                dropdownColor: theme.colorScheme.surface,
+                style: AppTextStyles.bodyMedium.copyWith(color: textPrimary),
                 decoration: const InputDecoration(
                   labelText: 'Accountable Technician / Operator',
                   isDense: true,
@@ -1653,10 +2156,21 @@ class _EmployeeAssignRow extends ConsumerWidget {
                   contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                 ),
                 items: [
-                  const DropdownMenuItem(value: '', child: Text('Unassigned (Shop-Floor Team)', overflow: TextOverflow.ellipsis)),
+                  DropdownMenuItem(
+                    value: '',
+                    child: Text(
+                      'Unassigned (Shop-Floor Team)',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: textPrimary),
+                    ),
+                  ),
                   ...activeEmployees.map((e) => DropdownMenuItem(
                         value: e.uid,
-                        child: Text('${e.fullName} (${e.role.value})', overflow: TextOverflow.ellipsis),
+                        child: Text(
+                          '${e.fullName} (${e.role.value})',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: textPrimary),
+                        ),
                       )),
                 ],
                 onChanged: (val) async {
@@ -1692,6 +2206,121 @@ class _EmployeeAssignRow extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _StageTimestampSummary extends StatelessWidget {
+  final OrderProcessModel process;
+
+  const _StageTimestampSummary({required this.process});
+
+  @override
+  Widget build(BuildContext context) {
+    final completed = process.effectiveCompletedAt;
+    final duration = process.workDuration;
+    final expectedHours = process.resolvedExpectedDurationHours;
+    final isOverdue = process.isOverdue();
+    final theme = Theme.of(context);
+    final tokens = context.adminTokens;
+    final isDark = theme.brightness == Brightness.dark;
+    final textPrimary = theme.colorScheme.onSurface;
+    final textSecondary = isDark ? const Color(0xFFA6B6CB) : AppColors.textSecondary;
+    final accentPrimary = theme.colorScheme.primary;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (process.plannedStartDate != null || process.plannedEndDate != null) ...[
+          Row(
+            children: [
+              Icon(
+                isOverdue ? Icons.event_busy_rounded : Icons.date_range_rounded,
+                size: 14,
+                color: isOverdue ? tokens.danger : accentPrimary,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Allotted: ${FactoryDateUtils.formatFactoryDate(process.plannedStartDate)} → ${FactoryDateUtils.formatFactoryDate(process.plannedEndDate)}'
+                  '${isOverdue ? ' (OVERDUE)' : ''}',
+                  style: AppTextStyles.labelSmall.copyWith(
+                    color: isOverdue ? tokens.danger : accentPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+        ],
+        if (process.startedAt != null)
+          Row(
+            children: [
+              Icon(Icons.play_circle_outline_rounded, size: 14, color: tokens.info),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Started: ${FactoryDateUtils.formatFactoryDateTime(process.startedAt)}'
+                  '${process.startedByName.isNotEmpty ? ' (${process.startedByName})' : ''}',
+                  style: AppTextStyles.labelSmall.copyWith(color: textPrimary),
+                ),
+              ),
+            ],
+          ),
+        if (completed != null) ...[
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Icon(Icons.check_circle_outline_rounded, size: 14, color: tokens.success),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Completed: ${FactoryDateUtils.formatFactoryDateTime(completed)}'
+                  '${process.completedByName.isNotEmpty ? ' (${process.completedByName})' : ''}',
+                  style: AppTextStyles.labelSmall.copyWith(color: textPrimary),
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (process.completedAt != null &&
+            process.employeeCompletedAt != null &&
+            process.completedAt != process.employeeCompletedAt) ...[
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Icon(Icons.verified_outlined, size: 14, color: accentPrimary),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Approved: ${FactoryDateUtils.formatFactoryDateTime(process.completedAt)}',
+                  style: AppTextStyles.labelSmall.copyWith(color: textSecondary),
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (duration != null) ...[
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Icon(Icons.timer_outlined, size: 14, color: accentPrimary),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Time Taken: ${FactoryDateUtils.formatDuration(duration)}'
+                  '${expectedHours > 0 ? ' (Est: ${expectedHours}h)' : ''}',
+                  style: AppTextStyles.labelSmall.copyWith(
+                    color: accentPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 }

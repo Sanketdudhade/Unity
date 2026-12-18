@@ -9,10 +9,12 @@ class QueryRepository {
 
   QueryRepository({required this.firestore});
 
-  /// Real-time stream of all queries in [orgId].
-  Stream<List<ProcessQuery>> getQueriesStream(String orgId) {
+  /// Real-time stream of recent queries in [orgId].
+  Stream<List<ProcessQuery>> getQueriesStream(String orgId, {int limit = 100}) {
     return firestore
         .collection(FirestorePaths.processQueriesCollection(orgId))
+        .orderBy('updatedAt', descending: true)
+        .limit(limit)
         .snapshots()
         .map((snapshot) {
       return snapshot.docs

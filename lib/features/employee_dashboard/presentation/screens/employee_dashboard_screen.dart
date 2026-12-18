@@ -4,6 +4,7 @@ import 'package:unity/core/widgets/loading_widget.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/employee_dashboard/presentation/providers/employee_dashboard_provider.dart';
 import 'package:unity/features/employee_dashboard/presentation/shell/employee_shell.dart';
+import 'package:unity/features/employee_dashboard/presentation/views/employee_history_view.dart';
 import 'package:unity/features/employee_dashboard/presentation/views/employee_materials_view.dart';
 import 'package:unity/features/employee_dashboard/presentation/views/employee_overview_view.dart';
 import 'package:unity/features/employee_dashboard/presentation/views/employee_station_queue_view.dart';
@@ -31,7 +32,7 @@ class EmployeeDashboardScreen extends ConsumerWidget {
 
     return EmployeeShell(
       child: IndexedStack(
-        index: activeTab.clamp(0, 4),
+        index: activeTab.clamp(0, 5),
         children: [
           IgnorePointer(
             ignoring: activeTab != 0,
@@ -52,6 +53,10 @@ class EmployeeDashboardScreen extends ConsumerWidget {
           IgnorePointer(
             ignoring: activeTab != 4,
             child: const EmployeeTicketsView(),
+          ),
+          IgnorePointer(
+            ignoring: activeTab != 5,
+            child: const EmployeeHistoryView(),
           ),
         ],
       ),

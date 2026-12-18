@@ -4,12 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:unity/app/router/route_names.dart';
 import 'package:unity/app/theme/admin_theme_extension.dart';
+import 'package:unity/core/responsive/unity_date_range_dialog.dart';
 import 'package:unity/core/widgets/loading_widget.dart';
 import 'package:unity/features/admin_dashboard/presentation/widgets/admin_page_header.dart';
 import 'package:unity/features/admin_dashboard/presentation/widgets/empty_state.dart';
 import 'package:unity/features/admin_dashboard/presentation/widgets/status_chip.dart';
 import 'package:unity/features/auth/data/models/app_user_model.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
+import 'package:unity/features/bom/data/models/product_bom_model.dart';
+import 'package:unity/features/bom/presentation/providers/bom_providers.dart';
 import 'package:unity/features/employees/presentation/providers/employee_providers.dart';
 import 'package:unity/features/processes/data/models/process_template_model.dart';
 import 'package:unity/features/processes/presentation/providers/process_template_providers.dart';
@@ -19,6 +22,7 @@ import 'package:unity/features/production/data/models/production_order_model.dar
 import 'package:unity/features/production/data/models/production_workflows.dart';
 import 'package:unity/features/production/presentation/providers/production_providers.dart';
 import 'package:unity/features/production/presentation/screens/production_details_screen.dart';
+import 'package:unity/features/production/presentation/widgets/add_modification_dialog.dart';
 
 class ProductionListScreen extends ConsumerStatefulWidget {
   const ProductionListScreen({super.key});
@@ -57,6 +61,7 @@ class _ProductionListScreenState extends ConsumerState<ProductionListScreen>
     final formKey = GlobalKey<FormState>();
 
     ProductModel? selectedProduct = preselectedProduct;
+    ProductBomModel? selectedBom;
     String selectedProductionType = ProductionWorkflows.cutting;
     String? selectedEmployeeUid;
     String? selectedEmployeeName;
@@ -167,12 +172,75 @@ class _ProductionListScreenState extends ConsumerState<ProductionListScreen>
                                   : (p) {
                                       setDialogState(() {
                                         selectedProduct = p;
+                                        selectedBom = null;
                                       });
                                     },
                               validator: (v) => v == null ? 'Please select a product' : null,
                             );
                           },
                         ),
+                        if (selectedProduct != null)
+                          Consumer(
+                            builder: (context, ref, _) {
+                              final bomsAsync = ref.watch(productBomsStreamProvider(selectedProduct!.id));
+                              return bomsAsync.when(
+                                loading: () => const Padding(
+                                  padding: EdgeInsets.only(top: 10),
+                                  child: LinearProgressIndicator(minHeight: 2),
+                                ),
+                                error: (_, _) => const SizedBox.shrink(),
+                                data: (boms) {
+                                  if (boms.isEmpty) {
+                                    return Padding(
+                                      padding: const EdgeInsets.only(top: 8),
+                                      child: Text(
+                                        'No BOM versions attached to ${selectedProduct!.partCode} yet.',
+                                        style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
+                                      ),
+                                    );
+                                  }
+
+                                  final activeOrFirst = boms.firstWhere(
+                                    (b) => b.isActive,
+                                    orElse: () => boms.first,
+                                  );
+                                  if (selectedBom == null || !boms.any((b) => b.id == selectedBom!.id)) {
+                                    selectedBom = activeOrFirst;
+                                  }
+
+                                  return Padding(
+                                    padding: const EdgeInsets.only(top: 12),
+                                    child: DropdownButtonFormField<String>(
+                                      key: ValueKey('wo_bom_${selectedProduct!.id}_${selectedBom!.id}'),
+                                      initialValue: selectedBom!.id,
+                                      isExpanded: true,
+                                      decoration: const InputDecoration(
+                                        labelText: 'BOM Version (Original / Modified)',
+                                        prefixIcon: Icon(Icons.account_tree_outlined),
+                                      ),
+                                      items: boms.map((b) {
+                                        return DropdownMenuItem<String>(
+                                          value: b.id,
+                                          child: Text(
+                                            'V${b.version} — ${b.revision}${b.isActive ? ' (Active)' : ''} (${b.totalItemsCount} items)',
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        );
+                                      }).toList(),
+                                      onChanged: isSaving
+                                          ? null
+                                          : (val) {
+                                              if (val == null) return;
+                                              setDialogState(() {
+                                                selectedBom = boms.firstWhere((b) => b.id == val);
+                                              });
+                                            },
+                                    ),
+                                  );
+                                },
+                              );
+                            },
+                          ),
                         const SizedBox(height: 12),
 
                         // Mandatory Production Type Selector: CUTTING or NON-CUTTING
@@ -732,6 +800,9 @@ class _ProductionListScreenState extends ConsumerState<ProductionListScreen>
                           productionType: selectedProductionType,
                           customerName: selectedProduct?.customerReference ?? '',
                           notes: notesController.text.trim(),
+                          bomId: selectedBom?.id,
+                          bomVersion: selectedBom?.version,
+                          bomRevision: selectedBom?.revision,
                           startDate: startDate,
                           dueDate: dueDate,
                           updatedAt: DateTime.now(),
@@ -1342,6 +1413,7 @@ class _ProductionListScreenState extends ConsumerState<ProductionListScreen>
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final tokens = context.adminTokens;
+    final user = ref.watch(authStateProvider).user;
 
     return ordersAsync.when(
       loading: () => const LoadingWidget(message: 'Loading production orders...'),
@@ -1460,54 +1532,126 @@ class _ProductionListScreenState extends ConsumerState<ProductionListScreen>
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
-                        children: [
-                          'All',
-                          'In Production',
-                          'Scheduled',
-                          'Completed',
-                          'On Hold',
-                        ].map((filter) {
-                          final isSelected = _selectedFilter == filter;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: InkWell(
-                              onTap: () => setState(() => _selectedFilter = filter),
-                              borderRadius: BorderRadius.circular(6),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? theme.colorScheme.primary
-                                      : (isDark ? const Color(0xFF0E1728) : const Color(0xFFF1F5F9)),
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(
-                                    color: isSelected ? theme.colorScheme.primary : theme.colorScheme.outline,
-                                  ),
-                                ),
-                                child: Text(
-                                  filter,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                        children: <Widget>[
+                          ...[
+                            'All',
+                            'In Production',
+                            'Scheduled',
+                            'Completed',
+                            'On Hold',
+                          ].map((filter) {
+                            final isSelected = _selectedFilter == filter;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: InkWell(
+                                onTap: () => setState(() => _selectedFilter = filter),
+                                borderRadius: BorderRadius.circular(6),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                  decoration: BoxDecoration(
                                     color: isSelected
-                                        ? Colors.white
-                                        : (isDark ? const Color(0xFFA6B6CB) : const Color(0xFF475569)),
+                                        ? theme.colorScheme.primary
+                                        : (isDark ? const Color(0xFF0E1728) : const Color(0xFFF1F5F9)),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: isSelected ? theme.colorScheme.primary : theme.colorScheme.outline,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    filter,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                      color: isSelected
+                                          ? Colors.white
+                                          : (isDark ? const Color(0xFFA6B6CB) : const Color(0xFF475569)),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          );
-                        }).toList(),
+                            );
+                          }),
+                          Consumer(
+                            builder: (context, ref, _) {
+                              final orderFilter = ref.watch(productionOrderFilterProvider);
+                              final hasDate = orderFilter.startDate != null && orderFilter.endDate != null;
+                              return InkWell(
+                                onTap: () async {
+                                  if (hasDate) {
+                                    ref.read(productionOrderFilterProvider.notifier).reset();
+                                    return;
+                                  }
+                                  final res = await UnityDateRangeDialog.show(
+                                    context,
+                                    initialStart: orderFilter.startDate,
+                                    initialEnd: orderFilter.endDate,
+                                  );
+                                  if (res == null) return;
+                                  if (res.cleared) {
+                                    ref.read(productionOrderFilterProvider.notifier).reset();
+                                  } else if (res.range != null) {
+                                    ref.read(productionOrderFilterProvider.notifier).update(
+                                          (s) => s.copyWith(
+                                            startDate: res.range!.start,
+                                            endDate: res.range!.end,
+                                          ),
+                                        );
+                                  }
+                                },
+                                borderRadius: BorderRadius.circular(6),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: hasDate
+                                        ? theme.colorScheme.primary.withValues(alpha: 0.14)
+                                        : (isDark ? const Color(0xFF0E1728) : const Color(0xFFF1F5F9)),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: hasDate ? theme.colorScheme.primary : theme.colorScheme.outline,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        hasDate ? Icons.close_rounded : Icons.date_range_rounded,
+                                        size: 13,
+                                        color: hasDate
+                                            ? theme.colorScheme.primary
+                                            : (isDark ? const Color(0xFFA6B6CB) : const Color(0xFF475569)),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        hasDate
+                                            ? '${orderFilter.startDate!.day}/${orderFilter.startDate!.month} - ${orderFilter.endDate!.day}/${orderFilter.endDate!.month}'
+                                            : 'Date',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: hasDate ? FontWeight.w700 : FontWeight.w500,
+                                          color: hasDate
+                                              ? theme.colorScheme.primary
+                                              : (isDark ? const Color(0xFFA6B6CB) : const Color(0xFF475569)),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
                       ),
                     );
 
                     if (isWide) {
-                      return Row(
+                      return Wrap(
+                        spacing: 12,
+                        runSpacing: 10,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           metricBadges,
-                          const Spacer(),
                           searchField,
-                          const SizedBox(width: 10),
                           filterRow,
                         ],
                       );
@@ -1546,7 +1690,6 @@ class _ProductionListScreenState extends ConsumerState<ProductionListScreen>
                         separatorBuilder: (_, _) => const SizedBox(height: 10),
                         itemBuilder: (context, index) {
                           final order = filtered[index];
-                          final pct = order.progressPercentage;
 
                           return Material(
                             color: Colors.transparent,
@@ -1618,6 +1761,25 @@ class _ProductionListScreenState extends ConsumerState<ProductionListScreen>
                                                 ),
                                               ),
                                             ),
+                                            if (order.modificationNumber != null)
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.purple.withValues(alpha: isDark ? 0.25 : 0.12),
+                                                  borderRadius: BorderRadius.circular(4),
+                                                  border: Border.all(
+                                                    color: Colors.purple.withValues(alpha: 0.45),
+                                                  ),
+                                                ),
+                                                child: Text(
+                                                  'MOD ${order.modificationNumber}',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: Colors.purple[700],
+                                                  ),
+                                                ),
+                                              ),
                                             if (order.priority.toLowerCase() == 'urgent' ||
                                                 order.priority.toLowerCase() == 'high')
                                               StatusChip(
@@ -1641,45 +1803,16 @@ class _ProductionListScreenState extends ConsumerState<ProductionListScreen>
                                         color: theme.colorScheme.onSurface,
                                       ),
                                     ),
-                                    const SizedBox(height: 8),
+                                    const SizedBox(height: 10),
 
-                                    // Progress bar & metrics
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Text(
-                                          'Batch: ${order.completedQuantity.toStringAsFixed(0)} / ${order.targetQuantity.toStringAsFixed(0)} ${order.unit}',
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                            color: theme.colorScheme.onSurface,
-                                          ),
-                                        ),
-                                        Text(
-                                          '${(pct * 100).toStringAsFixed(0)}%',
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w700,
-                                            color: theme.colorScheme.primary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 6),
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(4),
-                                      child: LinearProgressIndicator(
-                                        value: pct,
-                                        minHeight: 6,
-                                        backgroundColor: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
-                                        valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 12),
-
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: [
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: Wrap(
+                                        alignment: WrapAlignment.spaceBetween,
+                                        crossAxisAlignment: WrapCrossAlignment.center,
+                                        spacing: 12,
+                                        runSpacing: 8,
+                                        children: [
                                         if (order.dueDate != null)
                                           Row(
                                             mainAxisSize: MainAxisSize.min,
@@ -1694,26 +1827,62 @@ class _ProductionListScreenState extends ConsumerState<ProductionListScreen>
                                           )
                                         else
                                           const SizedBox.shrink(),
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
+                                        Wrap(
+                                          spacing: 12,
+                                          runSpacing: 6,
+                                          crossAxisAlignment: WrapCrossAlignment.center,
                                           children: [
-                                            Text(
-                                              'View Workflow Details',
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w600,
-                                                color: theme.colorScheme.primary,
+                                            if (order.isCompleted && (user?.role.isAdmin ?? false))
+                                              OutlinedButton.icon(
+                                                onPressed: () async {
+                                                  final navigator = Navigator.of(context);
+                                                  final created = await showAddModificationDialog(
+                                                    context,
+                                                    parentOrder: order,
+                                                    orgId: orgId,
+                                                  );
+                                                  if (created != null && mounted) {
+                                                    navigator.push(
+                                                      MaterialPageRoute(
+                                                        builder: (_) => ProductionDetailsScreen(order: created),
+                                                      ),
+                                                    );
+                                                  }
+                                                },
+                                                icon: const Icon(Icons.build_circle_outlined, size: 15),
+                                                label: const Text('Add Modification'),
+                                                style: OutlinedButton.styleFrom(
+                                                  foregroundColor: theme.colorScheme.primary,
+                                                  side: BorderSide(color: theme.colorScheme.primary.withValues(alpha: 0.5)),
+                                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                                  minimumSize: Size.zero,
+                                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                                                ),
                                               ),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Icon(
-                                              Icons.arrow_forward_ios_rounded,
-                                              size: 11,
-                                              color: theme.colorScheme.primary,
+                                            Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  'View Workflow Details',
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: theme.colorScheme.primary,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Icon(
+                                                  Icons.arrow_forward_ios_rounded,
+                                                  size: 11,
+                                                  color: theme.colorScheme.primary,
+                                                ),
+                                              ],
                                             ),
                                           ],
                                         ),
                                       ],
+                                      ),
                                     ),
                                   ],
                                 ),

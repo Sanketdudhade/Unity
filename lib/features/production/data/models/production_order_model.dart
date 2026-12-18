@@ -14,6 +14,11 @@ class ProductionOrder {
   final DateTime? dueDate;
   final String customerName;
   final String notes;
+  final String? bomId;
+  final int? bomVersion;
+  final String? bomRevision;
+  final String? parentOrderId;
+  final int? modificationNumber;
   final DateTime? updatedAt;
 
   const ProductionOrder({
@@ -30,8 +35,59 @@ class ProductionOrder {
     this.dueDate,
     this.customerName = '',
     this.notes = '',
+    this.bomId,
+    this.bomVersion,
+    this.bomRevision,
+    this.parentOrderId,
+    this.modificationNumber,
     this.updatedAt,
   });
+
+  static final RegExp _modNameSuffixPattern =
+      RegExp(r'\s*-\s*mod\s*(\d+)$', caseSensitive: false);
+  static final RegExp _modOrderSuffixPattern =
+      RegExp(r'-MOD\d+$', caseSensitive: false);
+
+  /// Strips trailing `- Mod N` suffix so modification batches match their base product.
+  static String baseProductName(String productName) {
+    return productName.trim().replaceAll(_modNameSuffixPattern, '').trim();
+  }
+
+  /// Generates the next modification batch name (e.g. `BRACKET1 - Mod 1`, `BRACKET1 - Mod 2`).
+  static ({String productName, int modNumber}) buildNextModificationName(
+    String parentProductName,
+    List<ProductionOrder> existingOrders,
+  ) {
+    final base = baseProductName(parentProductName);
+    final baseLower = base.toLowerCase();
+    int maxMod = 0;
+
+    for (final o in existingOrders) {
+      if (baseProductName(o.productName).toLowerCase() != baseLower) continue;
+      if (o.modificationNumber != null && o.modificationNumber! > maxMod) {
+        maxMod = o.modificationNumber!;
+      }
+      final match = _modNameSuffixPattern.firstMatch(o.productName.trim());
+      if (match != null) {
+        final parsed = int.tryParse(match.group(1) ?? '');
+        if (parsed != null && parsed > maxMod) {
+          maxMod = parsed;
+        }
+      }
+    }
+
+    final nextMod = maxMod + 1;
+    return (productName: '$base - Mod $nextMod', modNumber: nextMod);
+  }
+
+  /// Generates a sequential modification work order number (`WO-861139-MOD1`, etc.).
+  static String buildNextModificationOrderNumber(
+    String parentOrderNumber,
+    int modNumber,
+  ) {
+    final base = parentOrderNumber.trim().replaceAll(_modOrderSuffixPattern, '').trim();
+    return '${base.isEmpty ? 'WO' : base}-MOD$modNumber';
+  }
 
   bool get isCutting => productionType.toUpperCase() == 'CUTTING';
   bool get isNonCutting => productionType.toUpperCase() == 'NON_CUTTING';
@@ -68,6 +124,11 @@ class ProductionOrder {
       dueDate: parseDate(data['dueDate']),
       customerName: data['customerName'] as String? ?? '',
       notes: data['notes'] as String? ?? '',
+      bomId: data['bomId'] as String?,
+      bomVersion: (data['bomVersion'] as num?)?.toInt(),
+      bomRevision: data['bomRevision'] as String?,
+      parentOrderId: data['parentOrderId'] as String?,
+      modificationNumber: (data['modificationNumber'] as num?)?.toInt(),
       updatedAt: parseDate(data['updatedAt']),
     );
   }
@@ -86,6 +147,11 @@ class ProductionOrder {
       'dueDate': dueDate != null ? Timestamp.fromDate(dueDate!) : null,
       'customerName': customerName.trim(),
       'notes': notes.trim(),
+      if (bomId != null && bomId!.isNotEmpty) 'bomId': bomId,
+      if (bomVersion != null) 'bomVersion': bomVersion,
+      if (bomRevision != null && bomRevision!.isNotEmpty) 'bomRevision': bomRevision,
+      if (parentOrderId != null && parentOrderId!.isNotEmpty) 'parentOrderId': parentOrderId,
+      if (modificationNumber != null) 'modificationNumber': modificationNumber,
       'updatedAt': FieldValue.serverTimestamp(),
     };
   }
@@ -104,6 +170,11 @@ class ProductionOrder {
     DateTime? dueDate,
     String? customerName,
     String? notes,
+    String? bomId,
+    int? bomVersion,
+    String? bomRevision,
+    String? parentOrderId,
+    int? modificationNumber,
     DateTime? updatedAt,
   }) {
     return ProductionOrder(
@@ -120,6 +191,11 @@ class ProductionOrder {
       dueDate: dueDate ?? this.dueDate,
       customerName: customerName ?? this.customerName,
       notes: notes ?? this.notes,
+      bomId: bomId ?? this.bomId,
+      bomVersion: bomVersion ?? this.bomVersion,
+      bomRevision: bomRevision ?? this.bomRevision,
+      parentOrderId: parentOrderId ?? this.parentOrderId,
+      modificationNumber: modificationNumber ?? this.modificationNumber,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
