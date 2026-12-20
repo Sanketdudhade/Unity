@@ -183,12 +183,7 @@ List<EmployeeHistoryItem> buildEmployeeHistoryItems({
     final prodName = matchingOrder?.productName ?? '';
     final unit = matchingOrder?.unit ?? 'PCS';
 
-    final stageAssignedToMe = _isAssignedToCurrentEmployee(
-      stage.assignedEmployeeUid,
-      stage.assignedEmployeeName,
-      uid,
-      nameLower,
-    );
+    final stageAssignedToMe = stage.isAssignedTo(uid, currentName);
 
     if (stageAssignedToMe && stage.isCompleted) {
       byKey['stage_${stage.id}'] = EmployeeHistoryItem(
@@ -443,7 +438,7 @@ final filteredEmployeeTasksProvider = Provider<List<ProcessTask>>((ref) {
       stage: stage.name,
       workOrder: orderNum,
       assignedToUid: stage.assignedEmployeeUid,
-      assignedToName: stage.assignedEmployeeName,
+      assignedToName: stage.assignedOperatorsDisplay,
       status: mappedStatus,
       priority: 'normal',
       scheduledDate: stage.dueAt,

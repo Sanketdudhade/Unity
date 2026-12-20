@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:unity/app/theme/admin_theme_extension.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/inventory/presentation/widgets/record_material_usage_dialog.dart';
+import 'package:unity/features/production/data/models/order_process_model.dart';
+import 'package:unity/features/production/presentation/providers/production_providers.dart';
 import 'package:unity/features/tasks/data/models/process_task_model.dart';
 import 'package:unity/features/tasks/presentation/providers/task_providers.dart';
 import 'package:unity/features/tasks/presentation/widgets/update_task_status_dialog.dart';
@@ -55,13 +57,37 @@ class ProcessTaskCard extends ConsumerWidget {
     if (orgId == null || orgId.isEmpty) return;
 
     try {
-      await ref.read(taskRepositoryProvider).updateTaskStatus(
-        orgId: orgId,
-        taskId: task.id,
-        newStatus: newStatus,
-        workerName: user?.fullName ?? 'Worker',
-        notes: newStatus == 'in_progress' ? 'Resumed from terminal' : 'Marked completed on shop-floor',
-      );
+      final assignedStages =
+          ref.read(employeeAssignedProcessesStreamProvider).value ?? const <OrderProcessModel>[];
+      final matchingStage = assignedStages
+          .where((s) => s.id == task.id)
+          .firstOrNull;
+
+      if (matchingStage != null) {
+        final isAdmin = user?.role.isAdmin ?? false;
+        final mappedStatus = newStatus.toLowerCase() == 'completed'
+            ? (isAdmin ? 'COMPLETED' : 'PENDING_APPROVAL')
+            : newStatus.toUpperCase();
+        await ref.read(productionRepositoryProvider).updateProcessStatus(
+          orgId: orgId,
+          orderId: matchingStage.orderId,
+          processId: matchingStage.id,
+          newStatus: mappedStatus,
+          actorUid: user?.uid,
+          actorName: user?.fullName,
+          notes: newStatus == 'in_progress'
+              ? 'Resumed from terminal'
+              : 'Submitted from shop-floor terminal',
+        );
+      } else {
+        await ref.read(taskRepositoryProvider).updateTaskStatus(
+          orgId: orgId,
+          taskId: task.id,
+          newStatus: newStatus,
+          workerName: user?.fullName ?? 'Worker',
+          notes: newStatus == 'in_progress' ? 'Resumed from terminal' : 'Marked completed on shop-floor',
+        );
+      }
       messenger.showSnackBar(
         SnackBar(
           content: Text('Task [${task.workOrder}] marked as ${_formatStatusLabel(newStatus)}'),

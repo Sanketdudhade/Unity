@@ -120,6 +120,8 @@ class ProductionRepository {
           dependsOnStepSequence: step.dependsOnStepSequence,
           assignedEmployeeUid: stepEmpUid,
           assignedEmployeeName: stepEmpName,
+          assignedEmployeeUids: isAssigned ? [stepEmpUid] : const [],
+          assignedEmployeeNames: isAssigned ? [stepEmpName] : const [],
           targetQty: order.targetQuantity.toInt(),
           completedQty: 0,
           status: isAssigned ? 'ASSIGNED' : 'NOT_STARTED',
@@ -178,6 +180,8 @@ class ProductionRepository {
           dependsOnStepSequence: step.dependsOnStepSequence,
           assignedEmployeeUid: stepEmpUid,
           assignedEmployeeName: stepEmpName,
+          assignedEmployeeUids: stepEmpUid.isNotEmpty ? [stepEmpUid] : const [],
+          assignedEmployeeNames: stepEmpUid.isNotEmpty ? [stepEmpName] : const [],
           targetQty: targetQuantity,
           completedQty: 0,
           status: stepEmpUid.isNotEmpty ? 'ASSIGNED' : 'NOT_STARTED',
@@ -245,6 +249,8 @@ class ProductionRepository {
           dependsOnStepSequence: step.dependsOnStepSequence,
           assignedEmployeeUid: stepEmpUid,
           assignedEmployeeName: stepEmpName,
+          assignedEmployeeUids: stepEmpUid.isNotEmpty ? [stepEmpUid] : const [],
+          assignedEmployeeNames: stepEmpUid.isNotEmpty ? [stepEmpName] : const [],
           targetQty: targetQuantity,
           completedQty: 0,
           status: stepEmpUid.isNotEmpty ? 'ASSIGNED' : 'NOT_STARTED',
@@ -287,13 +293,15 @@ class ProductionRepository {
     }
   }
 
-  /// Reassigns an accountable employee and optional allotted start/end dates to a process stage.
+  /// Reassigns one or more accountable operators and optional allotted start/end dates to a process stage.
   Future<void> assignEmployeeToProcess({
     required String orgId,
     required String orderId,
     required String processId,
-    required String employeeUid,
-    required String employeeName,
+    String employeeUid = '',
+    String employeeName = 'Unassigned',
+    List<String>? employeeUids,
+    List<String>? employeeNames,
     DateTime? plannedStartDate,
     DateTime? plannedEndDate,
     bool updatePlannedDates = false,
@@ -309,9 +317,36 @@ class ProductionRepository {
       final currentDoc = await docRef.get();
       final currentStatus = currentDoc.data()?['status'] as String? ?? 'NOT_STARTED';
 
+      final normalizedUids = <String>[];
+      final normalizedNames = <String>[];
+      final seen = <String>{};
+
+      if (employeeUids != null) {
+        final rawNames = employeeNames ?? const <String>[];
+        for (int i = 0; i < employeeUids.length; i++) {
+          final uid = employeeUids[i].trim();
+          if (uid.isEmpty || !seen.add(uid)) continue;
+          final name = i < rawNames.length ? rawNames[i].trim() : '';
+          normalizedUids.add(uid);
+          normalizedNames.add(name.isNotEmpty ? name : uid);
+        }
+      } else {
+        final uid = employeeUid.trim();
+        if (uid.isNotEmpty) {
+          normalizedUids.add(uid);
+          final name = employeeName.trim();
+          normalizedNames.add(name.isNotEmpty && name.toLowerCase() != 'unassigned' ? name : uid);
+        }
+      }
+
+      final primaryUid = normalizedUids.isNotEmpty ? normalizedUids.first : '';
+      final displayName = normalizedNames.isNotEmpty ? normalizedNames.join(', ') : 'Unassigned';
+
       final Map<String, dynamic> updates = {
-        'assignedEmployeeUid': employeeUid.trim(),
-        'assignedEmployeeName': employeeName.trim(),
+        'assignedEmployeeUid': primaryUid,
+        'assignedEmployeeName': displayName,
+        'assignedEmployeeUids': normalizedUids,
+        'assignedEmployeeNames': normalizedNames,
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
@@ -325,7 +360,7 @@ class ProductionRepository {
         }
       }
 
-      if (employeeUid.trim().isEmpty) {
+      if (normalizedUids.isEmpty) {
         if (currentStatus == 'ASSIGNED') {
           updates['status'] = 'NOT_STARTED';
         }
@@ -853,13 +888,13 @@ class ProductionRepository {
           approvalUpdates['employeeCompletedAt'] = FieldValue.serverTimestamp();
         }
         if ((procData['completedByUid'] as String? ?? '').isEmpty) {
-          approvalUpdates['completedByUid'] = target.assignedEmployeeUid.isNotEmpty
-              ? target.assignedEmployeeUid
+          final assignedUids = target.resolvedAssignedUids;
+          approvalUpdates['completedByUid'] = assignedUids.isNotEmpty
+              ? assignedUids.first
               : adminUid;
-          approvalUpdates['completedByName'] =
-              (target.assignedEmployeeName.isNotEmpty && target.assignedEmployeeName != 'Unassigned')
-                  ? target.assignedEmployeeName
-                  : adminName;
+          approvalUpdates['completedByName'] = target.hasAssignedOperator
+              ? target.assignedOperatorsDisplay
+              : adminName;
         }
 
         tx.update(processRef, approvalUpdates);
@@ -962,11 +997,7 @@ class ProductionRepository {
             final orderId = targetOrders[i].id;
             for (final pDoc in procSnaps[i].docs) {
               final p = OrderProcessModel.fromFirestore(pDoc);
-              final pUid = p.assignedEmployeeUid.trim();
-              final pName = p.assignedEmployeeName.trim().toLowerCase();
-
-              final isStageAssigned = (cleanUid.isNotEmpty && pUid == cleanUid) ||
-                  (cleanName.isNotEmpty && pName.isNotEmpty && pName == cleanName.toLowerCase());
+              final isStageAssigned = p.isAssignedTo(cleanUid, cleanName);
 
               final isSubProcessAssigned = p.subProcesses.any((sp) =>
                   (cleanUid.isNotEmpty && sp.assignedEmployeeUid.trim() == cleanUid) ||

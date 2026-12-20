@@ -593,10 +593,8 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
       statusLabel = 'Pending';
     }
 
-    final assignedName = (liveStage != null &&
-            liveStage.assignedEmployeeName.isNotEmpty &&
-            liveStage.assignedEmployeeName != 'Unassigned')
-        ? liveStage.assignedEmployeeName
+    final assignedName = (liveStage != null && liveStage.hasAssignedOperator)
+        ? liveStage.assignedOperatorsDisplay
         : 'Unassigned';
 
     final hasPlannedDates =
@@ -709,8 +707,10 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            (liveStage != null && liveStage.assignedEmployeeUid.isNotEmpty)
-                                ? Icons.person_rounded
+                            (liveStage != null && liveStage.hasAssignedOperator)
+                                ? (liveStage.resolvedAssignedUids.length > 1
+                                    ? Icons.groups_rounded
+                                    : Icons.person_rounded)
                                 : Icons.person_outline_rounded,
                             size: 9,
                             color: Colors.white.withValues(alpha: 0.9),

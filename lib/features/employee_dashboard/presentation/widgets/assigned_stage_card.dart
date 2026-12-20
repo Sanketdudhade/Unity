@@ -200,6 +200,27 @@ class AssignedStageCard extends ConsumerWidget {
             ],
           ),
 
+          if (stage.resolvedAssignedUids.length > 1) ...[
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Icon(Icons.groups_outlined, size: 14, color: textSecondary),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    'Operators: ${stage.assignedOperatorsDisplay}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: textSecondary,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ],
+
           if (stage.plannedStartDate != null || stage.plannedEndDate != null) ...[
             const SizedBox(height: 6),
             Text(

@@ -15,6 +15,7 @@ import 'package:unity/features/production/data/models/production_order_model.dar
 import 'package:unity/features/production/data/models/production_workflows.dart';
 import 'package:unity/features/production/presentation/providers/production_providers.dart';
 import 'package:unity/features/production/presentation/widgets/add_modification_dialog.dart';
+import 'package:unity/features/production/presentation/widgets/multi_operator_selector.dart';
 import 'package:unity/features/production/presentation/widgets/process_stage_actions_dialog.dart';
 import 'package:unity/features/production/presentation/widgets/stage_date_range_fields.dart';
 import 'package:unity/features/production/presentation/widgets/stage_sub_processes_dialog.dart';
@@ -58,8 +59,8 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
 
   void _showAssignEmployeeDialog(BuildContext context, String orgId, OrderProcessModel process) {
     final messenger = ScaffoldMessenger.of(context);
-    String? selectedUid = process.assignedEmployeeUid.isNotEmpty ? process.assignedEmployeeUid : null;
-    String selectedName = process.assignedEmployeeName.isNotEmpty ? process.assignedEmployeeName : 'Unassigned';
+    List<String> selectedUids = List<String>.from(process.resolvedAssignedUids);
+    List<String> selectedNames = List<String>.from(process.resolvedAssignedNames);
     DateTime? selectedStartDate = process.plannedStartDate;
     DateTime? selectedEndDate = process.plannedEndDate;
     bool isSaving = false;
@@ -83,7 +84,7 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Assign Stage Operator', style: AppTextStyles.titleMedium),
+                    const Text('Assign Stage Operators', style: AppTextStyles.titleMedium),
                     Text(
                       'Step ${process.sequence}: ${process.name}',
                       style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
@@ -93,90 +94,74 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
               ),
             ],
           ),
-          content: Consumer(
-            builder: (context, ref, _) {
-              final employeesAsync = ref.watch(employeesStreamProvider);
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: SizedBox(
+              width: double.maxFinite,
+              child: SingleChildScrollView(
+                child: Consumer(
+                  builder: (context, ref, _) {
+                    final employeesAsync = ref.watch(employeesStreamProvider);
 
-              return employeesAsync.when(
-                loading: () => const SizedBox(
-                  height: 100,
-                  child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-                ),
-                error: (e, _) => Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text('Error loading employees: $e', style: AppTextStyles.bodySmall.copyWith(color: AppColors.error)),
-                ),
-                data: (employees) {
-                  final activeEmployees = employees.where((e) => e.isActive).toList();
-                  final validInitialUid = selectedUid != null && activeEmployees.any((e) => e.uid == selectedUid)
-                      ? selectedUid
-                      : null;
-
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Select the shop-floor technician or operator accountable for completing Stage ${process.sequence} (${process.name}).',
-                        style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+                    return employeesAsync.when(
+                      loading: () => const SizedBox(
+                        height: 100,
+                        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
                       ),
-                      const SizedBox(height: 14),
-                      DropdownButtonFormField<String?>(
-                        initialValue: validInitialUid,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Assigned Operator *',
-                          prefixIcon: Icon(Icons.badge_outlined),
-                          border: OutlineInputBorder(),
-                        ),
-                        hint: const Text('Unassigned (Shop-Floor Team)', overflow: TextOverflow.ellipsis),
-                        items: [
-                          const DropdownMenuItem<String?>(
-                            value: null,
-                            child: Text('Unassigned (Shop-Floor Team)', overflow: TextOverflow.ellipsis),
-                          ),
-                          ...activeEmployees.map((emp) {
-                            return DropdownMenuItem<String?>(
-                              value: emp.uid,
-                              child: Text('${emp.fullName} (${emp.role.value})', overflow: TextOverflow.ellipsis),
-                            );
-                          }),
-                        ],
-                        onChanged: isSaving
-                            ? null
-                            : (uid) {
+                      error: (e, _) => Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text('Error loading employees: $e', style: AppTextStyles.bodySmall.copyWith(color: AppColors.error)),
+                      ),
+                      data: (employees) {
+                        final activeEmployees = employees.where((e) => e.isActive).toList();
+                        final resolved = resolveOperatorSelection(selectedUids, activeEmployees);
+                        selectedUids = resolved.uids;
+                        selectedNames = resolved.names;
+
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Select one or more shop-floor operators accountable for completing Stage ${process.sequence} (${process.name}). All assigned operators can update stage status.',
+                              style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+                            ),
+                            const SizedBox(height: 14),
+                            MultiOperatorChecklist(
+                              employees: activeEmployees,
+                              selectedUids: selectedUids,
+                              enabled: !isSaving,
+                              onChanged: (uids, names) {
                                 setDialogState(() {
-                                  selectedUid = uid;
-                                  if (uid != null) {
-                                    final match = activeEmployees.firstWhere((e) => e.uid == uid);
-                                    selectedName = match.fullName;
-                                  } else {
-                                    selectedName = 'Unassigned';
-                                  }
+                                  selectedUids = uids;
+                                  selectedNames = names;
                                 });
                               },
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        'Allotted Stage Schedule (Optional)',
-                        style: AppTextStyles.labelSmall.copyWith(
-                          color: AppColors.textSecondary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      StageDateRangeFields(
-                        startDate: selectedStartDate,
-                        endDate: selectedEndDate,
-                        enabled: !isSaving,
-                        onStartDateChanged: (d) => setDialogState(() => selectedStartDate = d),
-                        onEndDateChanged: (d) => setDialogState(() => selectedEndDate = d),
-                      ),
-                    ],
-                  );
-                },
-              );
-            },
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              'Allotted Stage Schedule (Optional)',
+                              style: AppTextStyles.labelSmall.copyWith(
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            StageDateRangeFields(
+                              startDate: selectedStartDate,
+                              endDate: selectedEndDate,
+                              enabled: !isSaving,
+                              onStartDateChanged: (d) => setDialogState(() => selectedStartDate = d),
+                              onEndDateChanged: (d) => setDialogState(() => selectedEndDate = d),
+                            ),
+                          ],
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ),
           ),
           actions: [
             TextButton(
@@ -193,19 +178,20 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
                               orgId: orgId,
                               orderId: widget.order.id,
                               processId: process.id,
-                              employeeUid: selectedUid ?? '',
-                              employeeName: selectedName,
+                              employeeUids: selectedUids,
+                              employeeNames: selectedNames,
                               plannedStartDate: selectedStartDate,
                               plannedEndDate: selectedEndDate,
                               updatePlannedDates: true,
                             );
                         if (ctx.mounted) {
                           Navigator.pop(ctx);
+                          final displayNames = selectedNames.join(', ');
                           messenger.showSnackBar(
                             SnackBar(
                               content: Text(
-                                selectedUid != null
-                                    ? 'Assigned $selectedName to Stage ${process.sequence} (${process.name}).'
+                                selectedUids.isNotEmpty
+                                    ? 'Assigned $displayNames to Stage ${process.sequence} (${process.name}).'
                                     : 'Updated assignment & schedule for Stage ${process.sequence}.',
                               ),
                               backgroundColor: AppColors.secondary,
@@ -225,7 +211,13 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
                       }
                     },
               icon: const Icon(Icons.check_circle_outline_rounded, size: 16),
-              label: Text(selectedUid == null ? 'Clear Assignment' : 'Confirm Operator'),
+              label: Text(
+                selectedUids.isEmpty
+                    ? 'Clear Assignment'
+                    : (selectedUids.length == 1
+                        ? 'Confirm Operator'
+                        : 'Assign ${selectedUids.length} Operators'),
+              ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
@@ -345,10 +337,6 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
                           separatorBuilder: (_, _) => const Divider(height: 12),
                           itemBuilder: (context, index) {
                             final stage = stages[index];
-                            final currentUid = stage.assignedEmployeeUid.isNotEmpty ? stage.assignedEmployeeUid : null;
-                            final selectedUid = currentUid != null && uniqueEmployees.containsKey(currentUid)
-                                ? currentUid
-                                : null;
 
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -393,38 +381,19 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
                                     const SizedBox(width: 8),
                                     Expanded(
                                       flex: 5,
-                                      child: DropdownButtonFormField<String?>(
-                                        key: ValueKey('stage_${stage.id}_$selectedUid'),
-                                        initialValue: selectedUid,
-                                        isDense: true,
-                                        isExpanded: true,
-                                        decoration: InputDecoration(
-                                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
-                                        ),
-                                        hint: const Text('Unassigned', style: TextStyle(fontSize: 11)),
-                                        items: [
-                                          const DropdownMenuItem<String?>(
-                                            value: null,
-                                            child: Text('Unassigned', style: TextStyle(fontSize: 11)),
-                                          ),
-                                          ...uniqueEmployees.values.map(
-                                            (emp) => DropdownMenuItem<String?>(
-                                              value: emp.uid,
-                                              child: Text(emp.fullName, style: const TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis),
-                                            ),
-                                          ),
-                                        ],
-                                        onChanged: (newUid) async {
-                                          final empName = newUid != null && uniqueEmployees.containsKey(newUid)
-                                              ? uniqueEmployees[newUid]!.fullName
-                                              : 'Unassigned';
+                                      child: MultiOperatorPickerField(
+                                        employees: uniqueEmployees.values.toList(),
+                                        selectedUids: stage.resolvedAssignedUids,
+                                        fallbackDisplayName: stage.assignedOperatorsDisplay,
+                                        labelText: 'Operators',
+                                        dialogTitle: 'Step ${stage.sequence}: ${stage.name}',
+                                        onApply: (uids, names) async {
                                           await ref.read(productionRepositoryProvider).assignEmployeeToProcess(
                                                 orgId: orgId,
                                                 orderId: widget.order.id,
                                                 processId: stage.id,
-                                                employeeUid: newUid ?? '',
-                                                employeeName: empName,
+                                                employeeUids: uids,
+                                                employeeNames: names,
                                               );
                                         },
                                       ),
@@ -445,8 +414,8 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
                                           orgId: orgId,
                                           orderId: widget.order.id,
                                           processId: stage.id,
-                                          employeeUid: stage.assignedEmployeeUid,
-                                          employeeName: stage.assignedEmployeeName,
+                                          employeeUids: stage.resolvedAssignedUids,
+                                          employeeNames: stage.resolvedAssignedNames,
                                           plannedStartDate: newStart,
                                           plannedEndDate: adjustedEnd,
                                           updatePlannedDates: true,
@@ -457,8 +426,8 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
                                           orgId: orgId,
                                           orderId: widget.order.id,
                                           processId: stage.id,
-                                          employeeUid: stage.assignedEmployeeUid,
-                                          employeeName: stage.assignedEmployeeName,
+                                          employeeUids: stage.resolvedAssignedUids,
+                                          employeeNames: stage.resolvedAssignedNames,
                                           plannedStartDate: stage.plannedStartDate,
                                           plannedEndDate: newEnd,
                                           updatePlannedDates: true,
@@ -536,7 +505,7 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
                     children: [
                       Text(process.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                       Text(
-                        'Status: ${process.status} • Assigned: ${process.assignedEmployeeName.isNotEmpty ? process.assignedEmployeeName : "Unassigned"}',
+                        'Status: ${process.status} • Assigned: ${process.assignedOperatorsDisplay}',
                         style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
                       ),
                     ],
@@ -558,10 +527,10 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
                   ),
                   child: const Icon(Icons.person_add_alt_1_rounded, color: Color(0xFF0F766E), size: 20),
                 ),
-                title: const Text('Assign / Change Employee for this Stage', style: TextStyle(fontWeight: FontWeight.w600)),
+                title: const Text('Assign / Change Operators for this Stage', style: TextStyle(fontWeight: FontWeight.w600)),
                 subtitle: Text(
-                  process.assignedEmployeeName.isNotEmpty && process.assignedEmployeeName != 'Unassigned'
-                      ? 'Currently assigned to ${process.assignedEmployeeName}'
+                  process.hasAssignedOperator
+                      ? 'Currently assigned to ${process.assignedOperatorsDisplay}'
                       : 'Not assigned to any operator',
                   style: const TextStyle(fontSize: 12),
                 ),
@@ -1599,12 +1568,12 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                               decoration: BoxDecoration(
-                                color: proc.assignedEmployeeUid.isNotEmpty
+                                color: proc.hasAssignedOperator
                                     ? AppColors.primaryLight.withValues(alpha: 0.1)
                                     : const Color(0xFFF1F5F9),
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
-                                  color: proc.assignedEmployeeUid.isNotEmpty
+                                  color: proc.hasAssignedOperator
                                       ? AppColors.primaryLight.withValues(alpha: 0.3)
                                       : AppColors.border,
                                 ),
@@ -1613,31 +1582,35 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
-                                    proc.assignedEmployeeUid.isNotEmpty
-                                        ? Icons.engineering_rounded
+                                    proc.hasAssignedOperator
+                                        ? (proc.resolvedAssignedUids.length > 1
+                                            ? Icons.groups_rounded
+                                            : Icons.engineering_rounded)
                                         : Icons.person_add_alt_1_outlined,
                                     size: 14,
-                                    color: proc.assignedEmployeeUid.isNotEmpty
+                                    color: proc.hasAssignedOperator
                                         ? AppColors.primary
                                         : AppColors.textSecondary,
                                   ),
                                   const SizedBox(width: 6),
-                                  Text(
-                                    proc.assignedEmployeeUid.isNotEmpty
-                                        ? 'Operator: ${proc.assignedEmployeeName}'
-                                        : 'Operator: Unassigned (Tap to assign)',
-                                    style: AppTextStyles.bodySmall.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                      color: proc.assignedEmployeeUid.isNotEmpty
-                                          ? AppColors.primary
-                                          : AppColors.textSecondary,
+                                  Flexible(
+                                    child: Text(
+                                      proc.hasAssignedOperator
+                                          ? '${proc.resolvedAssignedUids.length > 1 ? "Operators" : "Operator"}: ${proc.assignedOperatorsDisplay}'
+                                          : 'Operator: Unassigned (Tap to assign)',
+                                      style: AppTextStyles.bodySmall.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                        color: proc.hasAssignedOperator
+                                            ? AppColors.primary
+                                            : AppColors.textSecondary,
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 6),
                                   Icon(
                                     Icons.edit_outlined,
                                     size: 12,
-                                    color: proc.assignedEmployeeUid.isNotEmpty
+                                    color: proc.hasAssignedOperator
                                         ? AppColors.primary
                                         : AppColors.textSecondary,
                                   ),
@@ -1764,7 +1737,7 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
                               OutlinedButton.icon(
                                 onPressed: () => _showAssignEmployeeDialog(context, orgId, proc),
                                 icon: const Icon(Icons.person_add_alt_1_rounded, size: 14),
-                                label: Text(proc.assignedEmployeeUid.isNotEmpty ? 'Reassign' : 'Assign Operator'),
+                                label: Text(proc.hasAssignedOperator ? 'Reassign' : 'Assign Operator'),
                                 style: OutlinedButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                   textStyle: AppTextStyles.labelSmall,

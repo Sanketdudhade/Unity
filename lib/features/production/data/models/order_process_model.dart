@@ -12,6 +12,8 @@ class OrderProcessModel {
   final List<int> dependsOnStepSequence;
   final String assignedEmployeeUid;
   final String assignedEmployeeName;
+  final List<String> assignedEmployeeUids;
+  final List<String> assignedEmployeeNames;
   final int targetQty;
   final int completedQty;
   final String status;
@@ -44,6 +46,8 @@ class OrderProcessModel {
     this.dependsOnStepSequence = const [],
     this.assignedEmployeeUid = '',
     this.assignedEmployeeName = 'Unassigned',
+    this.assignedEmployeeUids = const [],
+    this.assignedEmployeeNames = const [],
     required this.targetQty,
     this.completedQty = 0,
     this.status = 'NOT_STARTED',
@@ -112,18 +116,78 @@ class OrderProcessModel {
     );
   }
 
+  /// All assigned operator UIDs (supports both legacy single field and multi-operator list).
+  List<String> get resolvedAssignedUids {
+    final seen = <String>{};
+    final result = <String>[];
+    for (final raw in assignedEmployeeUids) {
+      final clean = raw.trim();
+      if (clean.isNotEmpty && seen.add(clean)) {
+        result.add(clean);
+      }
+    }
+    if (result.isEmpty) {
+      final legacy = assignedEmployeeUid.trim();
+      if (legacy.isNotEmpty) result.add(legacy);
+    }
+    return result;
+  }
+
+  /// All assigned operator display names (excluding 'Unassigned').
+  List<String> get resolvedAssignedNames {
+    final seen = <String>{};
+    final result = <String>[];
+    for (final raw in assignedEmployeeNames) {
+      final clean = raw.trim();
+      if (clean.isNotEmpty &&
+          clean.toLowerCase() != 'unassigned' &&
+          seen.add(clean.toLowerCase())) {
+        result.add(clean);
+      }
+    }
+    if (result.isEmpty) {
+      final legacy = assignedEmployeeName.trim();
+      if (legacy.isNotEmpty && legacy.toLowerCase() != 'unassigned') {
+        result.add(legacy);
+      }
+    }
+    return result;
+  }
+
+  /// True when at least one operator is assigned to this stage.
+  bool get hasAssignedOperator =>
+      resolvedAssignedUids.isNotEmpty || resolvedAssignedNames.isNotEmpty;
+
+  /// Comma-separated operator names, or 'Unassigned' when none.
+  String get assignedOperatorsDisplay =>
+      resolvedAssignedNames.isNotEmpty ? resolvedAssignedNames.join(', ') : 'Unassigned';
+
+  /// Returns true if [uid] or [fullName] matches any operator assigned to this stage.
+  bool isAssignedTo(String uid, [String? fullName]) {
+    final cleanUid = uid.trim();
+    if (cleanUid.isNotEmpty && resolvedAssignedUids.contains(cleanUid)) {
+      return true;
+    }
+    final cleanNameLower = (fullName ?? '').trim().toLowerCase();
+    if (cleanNameLower.isNotEmpty) {
+      return resolvedAssignedNames.any((n) => n.toLowerCase() == cleanNameLower);
+    }
+    return false;
+  }
+
   /// Primary accountable worker UID for efficiency attribution.
   String get accountableWorkerUid {
     if (completedByUid.trim().isNotEmpty) return completedByUid.trim();
     if (startedByUid.trim().isNotEmpty) return startedByUid.trim();
-    return assignedEmployeeUid.trim();
+    final uids = resolvedAssignedUids;
+    return uids.isNotEmpty ? uids.first : '';
   }
 
   /// Primary accountable worker display name for efficiency attribution.
   String get accountableWorkerName {
     if (completedByName.trim().isNotEmpty) return completedByName.trim();
     if (startedByName.trim().isNotEmpty) return startedByName.trim();
-    return assignedEmployeeName.trim();
+    return assignedOperatorsDisplay;
   }
 
   /// Manufacturing stages from Step 4 to Step 11 allow modular sub-process definition & operator assignment.
@@ -163,6 +227,28 @@ class OrderProcessModel {
         ? data['orderId'] as String
         : defaultOrderId;
 
+    final legacyUid = (data['assignedEmployeeUid'] as String? ?? '').trim();
+    final legacyName = (data['assignedEmployeeName'] as String? ?? 'Unassigned').trim();
+    final parsedUids = (data['assignedEmployeeUids'] as List<dynamic>?)
+            ?.map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toSet()
+            .toList() ??
+        <String>[];
+    if (parsedUids.isEmpty && legacyUid.isNotEmpty) {
+      parsedUids.add(legacyUid);
+    }
+    final parsedNames = (data['assignedEmployeeNames'] as List<dynamic>?)
+            ?.map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty && e.toLowerCase() != 'unassigned')
+            .toList() ??
+        <String>[];
+    if (parsedNames.isEmpty &&
+        legacyName.isNotEmpty &&
+        legacyName.toLowerCase() != 'unassigned') {
+      parsedNames.add(legacyName);
+    }
+
     return OrderProcessModel(
       id: id,
       orderId: orderId,
@@ -173,8 +259,14 @@ class OrderProcessModel {
               ?.map((e) => (e as num).toInt())
               .toList() ??
           [],
-      assignedEmployeeUid: data['assignedEmployeeUid'] as String? ?? '',
-      assignedEmployeeName: data['assignedEmployeeName'] as String? ?? 'Unassigned',
+      assignedEmployeeUid: legacyUid.isNotEmpty
+          ? legacyUid
+          : (parsedUids.isNotEmpty ? parsedUids.first : ''),
+      assignedEmployeeName: parsedNames.isNotEmpty
+          ? parsedNames.join(', ')
+          : (legacyName.isNotEmpty ? legacyName : 'Unassigned'),
+      assignedEmployeeUids: parsedUids,
+      assignedEmployeeNames: parsedNames,
       targetQty: (data['targetQty'] as num?)?.toInt() ?? 100,
       completedQty: (data['completedQty'] as num?)?.toInt() ?? 0,
       status: (data['status'] as String? ?? 'NOT_STARTED').toUpperCase(),
@@ -213,8 +305,10 @@ class OrderProcessModel {
       'name': name.trim(),
       'sequence': sequence,
       'dependsOnStepSequence': dependsOnStepSequence,
-      'assignedEmployeeUid': assignedEmployeeUid,
-      'assignedEmployeeName': assignedEmployeeName.trim(),
+      'assignedEmployeeUid': resolvedAssignedUids.isNotEmpty ? resolvedAssignedUids.first : '',
+      'assignedEmployeeName': assignedOperatorsDisplay,
+      'assignedEmployeeUids': resolvedAssignedUids,
+      'assignedEmployeeNames': resolvedAssignedNames,
       'targetQty': targetQty,
       'completedQty': completedQty,
       'status': status.toUpperCase(),
@@ -249,6 +343,8 @@ class OrderProcessModel {
     List<int>? dependsOnStepSequence,
     String? assignedEmployeeUid,
     String? assignedEmployeeName,
+    List<String>? assignedEmployeeUids,
+    List<String>? assignedEmployeeNames,
     int? targetQty,
     int? completedQty,
     String? status,
@@ -281,6 +377,8 @@ class OrderProcessModel {
       dependsOnStepSequence: dependsOnStepSequence ?? this.dependsOnStepSequence,
       assignedEmployeeUid: assignedEmployeeUid ?? this.assignedEmployeeUid,
       assignedEmployeeName: assignedEmployeeName ?? this.assignedEmployeeName,
+      assignedEmployeeUids: assignedEmployeeUids ?? this.assignedEmployeeUids,
+      assignedEmployeeNames: assignedEmployeeNames ?? this.assignedEmployeeNames,
       targetQty: targetQty ?? this.targetQty,
       completedQty: completedQty ?? this.completedQty,
       status: status ?? this.status,
