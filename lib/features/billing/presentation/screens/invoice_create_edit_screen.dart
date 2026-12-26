@@ -90,11 +90,13 @@ class _InvoiceCreateEditScreenState extends ConsumerState<InvoiceCreateEditScree
     } else {
       // New Invoice: Add 1 default row
       _addNewItem();
-      // Fetch prospective invoice number
+      // Fetch prospective invoice number only when authenticated with an organization
       final authState = ref.read(authStateProvider);
-      final orgId = authState.user?.organizationId ?? 'org_unity_001';
-      final numService = InvoiceNumberService(orgId: orgId);
-      _prospectiveInvoiceNumber = await numService.peekNextInvoiceNumber(date: _invoiceDate);
+      final orgId = authState.user?.organizationId;
+      if (orgId != null && orgId.isNotEmpty) {
+        final numService = InvoiceNumberService(orgId: orgId);
+        _prospectiveInvoiceNumber = await numService.peekNextInvoiceNumber(date: _invoiceDate);
+      }
     }
 
     if (mounted) setState(() => _isLoading = false);

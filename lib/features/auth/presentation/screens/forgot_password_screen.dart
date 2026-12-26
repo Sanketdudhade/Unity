@@ -112,28 +112,36 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isSmallMobile = screenWidth < 360;
+    final textPrimary = colorScheme.onSurface;
+    final textSecondary = isDark ? const Color(0xFFA6B6CB) : AppColors.textSecondary;
+    final errorColor = colorScheme.error;
+    final errorBg = isDark
+        ? errorColor.withValues(alpha: 0.14)
+        : AppColors.errorLight;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 24.0,
-              vertical: 32.0,
+            padding: EdgeInsets.symmetric(
+              horizontal: isSmallMobile ? 16.0 : 24.0,
+              vertical: isSmallMobile ? 20.0 : 32.0,
             ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
               child: Card(
                 elevation: 0,
-                color: isDark ? const Color(0xFF1E293B) : Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
-                  side: const BorderSide(color: AppColors.border),
+                  side: BorderSide(color: colorScheme.outline),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(32.0),
+                  padding: EdgeInsets.all(isSmallMobile ? 20.0 : 32.0),
                   child: Form(
                     key: _formKey,
                     child: Column(
@@ -157,12 +165,12 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(Icons.arrow_back_rounded, size: 18, color: AppColors.primary),
+                                  Icon(Icons.arrow_back_rounded, size: 18, color: colorScheme.primary),
                                   const SizedBox(width: 6),
                                   Text(
                                     'Back to Sign In',
                                     style: AppTextStyles.labelMedium.copyWith(
-                                      color: AppColors.primary,
+                                      color: colorScheme.primary,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
@@ -206,7 +214,9 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                         Text(
                           'Forgot Password?',
                           textAlign: TextAlign.center,
-                          style: AppTextStyles.headlineSmall,
+                          style: AppTextStyles.headlineSmall.copyWith(
+                            color: textPrimary,
+                          ),
                         ),
                         const SizedBox(height: 6),
 
@@ -216,7 +226,9 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                               ? 'Check your email inbox for the reset link'
                               : 'Enter your registered email address and we will send you a password reset link.',
                           textAlign: TextAlign.center,
-                          style: AppTextStyles.bodyMedium,
+                          style: AppTextStyles.bodyMedium.copyWith(
+                            color: textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 24),
 
@@ -228,15 +240,15 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                               vertical: 12,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.errorLight,
+                              color: errorBg,
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: AppColors.error),
+                              border: Border.all(color: errorColor),
                             ),
                             child: Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.error_outline_rounded,
-                                  color: AppColors.error,
+                                  color: errorColor,
                                   size: 20,
                                 ),
                                 const SizedBox(width: 10),
@@ -244,16 +256,16 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                                   child: Text(
                                     _errorMessage!,
                                     style: AppTextStyles.bodySmall.copyWith(
-                                      color: AppColors.error,
+                                      color: errorColor,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                 ),
                                 IconButton(
-                                  icon: const Icon(
+                                  icon: Icon(
                                     Icons.close_rounded,
                                     size: 16,
-                                    color: AppColors.error,
+                                    color: errorColor,
                                   ),
                                   onPressed: () {
                                     setState(() {
@@ -323,7 +335,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                                 ? Text(
                                     'Resend link in ${_cooldownSeconds}s',
                                     style: AppTextStyles.bodySmall.copyWith(
-                                      color: AppColors.textMuted,
+                                      color: textSecondary,
                                       fontWeight: FontWeight.w500,
                                     ),
                                   )
@@ -335,7 +347,12 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                           ),
                         ] else ...[
                           // Email Input Field
-                          Text('Email Address', style: AppTextStyles.labelMedium),
+                          Text(
+                            'Email Address',
+                            style: AppTextStyles.labelMedium.copyWith(
+                              color: textPrimary,
+                            ),
+                          ),
                           const SizedBox(height: 6),
                           TextFormField(
                             controller: _emailController,
@@ -344,12 +361,13 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                             enabled: !_isSubmitting,
                             textInputAction: TextInputAction.done,
                             onFieldSubmitted: (_) => _handleSendResetLink(),
-                            decoration: const InputDecoration(
+                            style: TextStyle(color: textPrimary),
+                            decoration: InputDecoration(
                               hintText: 'name@organization.com',
                               prefixIcon: Icon(
                                 Icons.mail_outline_rounded,
                                 size: 20,
-                                color: AppColors.textMuted,
+                                color: textSecondary,
                               ),
                             ),
                             validator: (value) {
@@ -372,12 +390,12 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                               padding: const EdgeInsets.symmetric(vertical: 16),
                             ),
                             child: _isSubmitting
-                                ? const SizedBox(
+                                ? SizedBox(
                                     height: 20,
                                     width: 20,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2,
-                                      color: Colors.white,
+                                      color: colorScheme.onPrimary,
                                     ),
                                   )
                                 : const Text('Send Reset Link'),
@@ -397,7 +415,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                               child: Text(
                                 'Remember your password? Sign In',
                                 style: AppTextStyles.bodySmall.copyWith(
-                                  color: AppColors.primary,
+                                  color: colorScheme.primary,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),

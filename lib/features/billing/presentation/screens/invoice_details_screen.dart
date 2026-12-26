@@ -527,25 +527,43 @@ class _InvoiceDetailsScreenState extends ConsumerState<InvoiceDetailsScreen> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Company (Supplier)
+                // Company (Supplier) + Logo
                 Expanded(
                   flex: 5,
-                  child: Column(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        comp.companyName.toUpperCase(),
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: Image.asset(
+                          'assets/icons/invoice_logo.jpg',
+                          width: 48,
+                          height: 48,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(comp.registeredAddress, style: const TextStyle(fontSize: 12)),
-                      const SizedBox(height: 6),
-                      Text('GSTIN/UIN: ${comp.gstin}',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                      Text('State Name: ${comp.state}, Code: ${comp.stateCode}',
-                          style: const TextStyle(fontSize: 12)),
-                      Text('PAN: ${comp.pan}', style: const TextStyle(fontSize: 12)),
-                      Text('Email: ${comp.email}', style: const TextStyle(fontSize: 12)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              comp.companyName.toUpperCase(),
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(comp.registeredAddress, style: const TextStyle(fontSize: 12)),
+                            const SizedBox(height: 6),
+                            Text('GSTIN/UIN: ${comp.gstin}',
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                            Text('State Name: ${comp.state}, Code: ${comp.stateCode}',
+                                style: const TextStyle(fontSize: 12)),
+                            Text('PAN: ${comp.pan}', style: const TextStyle(fontSize: 12)),
+                            Text('Email: ${comp.email}', style: const TextStyle(fontSize: 12)),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),

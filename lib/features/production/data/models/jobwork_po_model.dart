@@ -119,7 +119,7 @@ class JobworkPoModel {
   final String orderNumber;
   final String productName;
   final String processId;
-  final String poType; // 'M_G' or 'VMC'
+  final String poType; // 'M_G', 'VMC', or 'W_C'
   final DateTime date;
   final String deliveryNote;
   final String suppliersRef; // e.g. "UT-3077"
@@ -201,6 +201,7 @@ class JobworkPoModel {
   });
 
   bool get isVmc => poType == 'VMC';
+  bool get isWireCut => poType == 'W_C';
   int get totalNos => items.fold(0, (acc, item) => acc + item.nos);
 
   factory JobworkPoModel.fromMap(Map<String, dynamic> data, [String? id]) {

@@ -9,10 +9,12 @@ class TaskRepository {
 
   TaskRepository({required this.firestore});
 
-  /// Real-time stream of all process tasks in the organization.
-  Stream<List<ProcessTask>> getTasksStream(String orgId) {
+  /// Real-time stream of recent process tasks in the organization.
+  Stream<List<ProcessTask>> getTasksStream(String orgId, {int limit = 100}) {
     return firestore
         .collection(FirestorePaths.processTasksCollection(orgId))
+        .orderBy('updatedAt', descending: true)
+        .limit(limit)
         .snapshots()
         .map((snapshot) {
       return snapshot.docs

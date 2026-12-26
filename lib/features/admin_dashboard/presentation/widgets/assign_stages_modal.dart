@@ -8,6 +8,7 @@ import 'package:unity/features/employees/presentation/providers/employee_provide
 import 'package:unity/features/production/data/models/production_order_model.dart';
 import 'package:unity/features/production/presentation/providers/production_providers.dart';
 import 'package:unity/features/production/presentation/screens/production_details_screen.dart';
+import 'package:unity/features/production/presentation/widgets/multi_operator_selector.dart';
 import 'status_chip.dart';
 
 /// Modal dialog for assigning manufacturing stages of a work order to operators.
@@ -228,13 +229,7 @@ class AssignStagesModal {
                           separatorBuilder: (_, _) => const SizedBox(height: 8),
                           itemBuilder: (context, index) {
                             final proc = processes[index];
-                            final hasAssigned =
-                                proc.assignedEmployeeUid.isNotEmpty;
-                            final selectedUid = hasAssigned &&
-                                    uniqueEmployees
-                                        .containsKey(proc.assignedEmployeeUid)
-                                ? proc.assignedEmployeeUid
-                                : null;
+                            final hasAssigned = proc.hasAssignedOperator;
 
                             return Container(
                               padding: const EdgeInsets.all(12),
@@ -289,59 +284,15 @@ class AssignStagesModal {
                                     ],
                                   ),
                                   const SizedBox(height: 8),
-                                  DropdownButtonFormField<String?>(
-                                    key: ValueKey(
-                                      'assign_${proc.id}_$selectedUid',
-                                    ),
-                                    initialValue: selectedUid,
-                                    isDense: true,
-                                    isExpanded: true,
-                                    decoration: InputDecoration(
-                                      labelText: 'Assigned Operator',
-                                      prefixIcon: const Icon(
-                                        Icons.person_outline,
-                                        size: 16,
-                                      ),
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 8,
-                                      ),
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                    ),
-                                    hint: const Text(
-                                      'Unassigned (Shop-Floor Team)',
-                                      style: TextStyle(fontSize: 12),
-                                    ),
-                                    items: [
-                                      const DropdownMenuItem<String?>(
-                                        value: null,
-                                        child: Text(
-                                          'Unassigned (Shop-Floor Team)',
-                                          style: TextStyle(fontSize: 12),
-                                        ),
-                                      ),
-                                      ...uniqueEmployees.values.map(
-                                        (emp) => DropdownMenuItem<String?>(
-                                          value: emp.uid,
-                                          child: Text(
-                                            '${emp.fullName} (${emp.role.value})',
-                                            style:
-                                                const TextStyle(fontSize: 12),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                    onChanged: (newSelectedUid) async {
-                                      final emp = newSelectedUid != null
-                                          ? uniqueEmployees[newSelectedUid]
-                                          : null;
-                                      final newUid = newSelectedUid ?? '';
-                                      final newName =
-                                          emp?.fullName ?? 'Unassigned';
-
+                                  MultiOperatorPickerField(
+                                    employees: uniqueEmployees.values.toList(),
+                                    selectedUids: proc.resolvedAssignedUids,
+                                    fallbackDisplayName:
+                                        proc.assignedOperatorsDisplay,
+                                    labelText: 'Assigned Operators',
+                                    dialogTitle:
+                                        'Step ${proc.sequence}: ${proc.name}',
+                                    onApply: (uids, names) async {
                                       try {
                                         await ref
                                             .read(productionRepositoryProvider)
@@ -349,14 +300,14 @@ class AssignStagesModal {
                                               orgId: orgId,
                                               orderId: order.id,
                                               processId: proc.id,
-                                              employeeUid: newUid,
-                                              employeeName: newName,
+                                              employeeUids: uids,
+                                              employeeNames: names,
                                             );
                                         messenger.showSnackBar(
                                           SnackBar(
                                             content: Text(
-                                              newUid.isNotEmpty
-                                                  ? 'Step ${proc.sequence} (${proc.name}) assigned to $newName'
+                                              uids.isNotEmpty
+                                                  ? 'Step ${proc.sequence} (${proc.name}) assigned to ${names.join(", ")}'
                                                   : 'Step ${proc.sequence} marked Unassigned',
                                             ),
                                             backgroundColor: tokens.success,
@@ -371,6 +322,7 @@ class AssignStagesModal {
                                             backgroundColor: tokens.danger,
                                           ),
                                         );
+                                        rethrow;
                                       }
                                     },
                                   ),

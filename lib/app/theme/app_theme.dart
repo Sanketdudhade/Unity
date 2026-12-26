@@ -27,6 +27,10 @@ class AppTheme {
       ),
       scaffoldBackgroundColor: const Color(0xFFF5F7FA),
       fontFamily: null, // Uses system font with predictable rendering
+      textTheme: ThemeData.light().textTheme.apply(
+            bodyColor: const Color(0xFF0F172A),
+            displayColor: const Color(0xFF0F172A),
+          ),
 
       // App Bar Theme
       appBarTheme: const AppBarTheme(
@@ -154,6 +158,19 @@ class AppTheme {
         space: 1,
       ),
 
+      // Date Picker Theme
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: const Color(0xFFFFFFFF),
+        surfaceTintColor: Colors.transparent,
+        headerBackgroundColor: const Color(0xFF0F766E),
+        headerForegroundColor: Colors.white,
+        todayBorder: const BorderSide(color: Color(0xFF0F766E)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: Color(0xFFE2E8F0)),
+        ),
+      ),
+
       extensions: const [
         AdminThemeExtension.light,
       ],
@@ -178,6 +195,10 @@ class AppTheme {
         outline: Color(0xFF304155), // Dark divider
       ),
       scaffoldBackgroundColor: const Color(0xFF0B1220), // Dark canvas
+      textTheme: ThemeData.dark().textTheme.apply(
+            bodyColor: const Color(0xFFE8EEF7),
+            displayColor: const Color(0xFFE8EEF7),
+          ),
 
       // App Bar Theme
       appBarTheme: const AppBarTheme(
@@ -268,18 +289,18 @@ class AppTheme {
       // Input Decoration Theme
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFF152235),
+        fillColor: const Color(0xFF1C2B41),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: 12,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: Color(0xFF304155)),
+          borderSide: const BorderSide(color: Color(0xFF475569)),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: Color(0xFF304155)),
+          borderSide: const BorderSide(color: Color(0xFF475569)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
@@ -294,7 +315,10 @@ class AppTheme {
           borderSide: const BorderSide(color: Color(0xFFF87171), width: 2),
         ),
         labelStyle: const TextStyle(color: Color(0xFFA6B6CB)),
-        hintStyle: const TextStyle(color: Color(0xFF64748B)),
+        floatingLabelStyle: const TextStyle(color: Color(0xFF2DD4BF)),
+        hintStyle: const TextStyle(color: Color(0xFF94A3B8)),
+        prefixIconColor: const Color(0xFFA6B6CB),
+        suffixIconColor: const Color(0xFFA6B6CB),
       ),
 
       // Divider Theme
@@ -302,6 +326,19 @@ class AppTheme {
         color: Color(0xFF304155),
         thickness: 1,
         space: 1,
+      ),
+
+      // Date Picker Theme
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: const Color(0xFF152235),
+        surfaceTintColor: Colors.transparent,
+        headerBackgroundColor: const Color(0xFF0E1728),
+        headerForegroundColor: const Color(0xFFE8EEF7),
+        todayBorder: const BorderSide(color: Color(0xFF2DD4BF)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: Color(0xFF304155)),
+        ),
       ),
 
       extensions: const [

@@ -61,9 +61,9 @@ class _EmployeeShellState extends ConsumerState<EmployeeShell> {
 
         // 1. Mobile Layout (< 600px): Scaffold with Drawer, TopBar, and Bottom NavigationBar
         if (isMobile) {
-          // In bottom bar, map 4 primary destinations (Overview, Station, Tasks, Materials).
-          // If Tab 4 (Tickets) is active from drawer/shortcuts, bottom bar doesn't highlight or shows drawer.
-          final bottomBarIndex = activeTab <= 3 ? activeTab : 0;
+          // Bottom bar maps Overview (0), Stages (1), Tasks (2), Materials (3), and History (tab 5).
+          // If Tab 4 (Tickets) is active from drawer/shortcuts, highlight falls back to Overview.
+          final bottomBarIndex = activeTab == 5 ? 4 : (activeTab <= 3 ? activeTab : 0);
 
           return Scaffold(
             appBar: EmployeeTopBar(
@@ -81,7 +81,8 @@ class _EmployeeShellState extends ConsumerState<EmployeeShell> {
             bottomNavigationBar: NavigationBar(
               selectedIndex: bottomBarIndex,
               onDestinationSelected: (index) {
-                ref.read(employeeSelectedTabProvider.notifier).state = index;
+                ref.read(employeeSelectedTabProvider.notifier).state =
+                    index == 4 ? 5 : index;
                 if (widget.currentPath != RouteNames.employeeDashboard) {
                   GoRouter.of(context).go(RouteNames.employeeDashboard);
                 }
@@ -124,6 +125,11 @@ class _EmployeeShellState extends ConsumerState<EmployeeShell> {
                   icon: Icon(Icons.inventory_2_outlined),
                   selectedIcon: Icon(Icons.inventory_2_rounded, color: Color(0xFF0F766E)),
                   label: 'Materials',
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.history_outlined),
+                  selectedIcon: Icon(Icons.history_rounded, color: Color(0xFF0F766E)),
+                  label: 'History',
                 ),
               ],
             ),

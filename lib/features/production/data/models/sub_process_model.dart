@@ -88,8 +88,8 @@ class SubProcessModel {
       'completedQty': completedQty,
       'startedAt': startedAt != null ? Timestamp.fromDate(startedAt!) : null,
       'completedAt': completedAt != null ? Timestamp.fromDate(completedAt!) : null,
-      'createdAt': createdAt != null ? Timestamp.fromDate(createdAt!) : FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
+      'createdAt': Timestamp.fromDate(createdAt ?? DateTime.now()),
+      'updatedAt': Timestamp.fromDate(updatedAt ?? DateTime.now()),
     };
   }
 

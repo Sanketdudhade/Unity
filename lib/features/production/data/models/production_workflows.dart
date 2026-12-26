@@ -100,4 +100,22 @@ class ProductionWorkflows {
     }
     return 'Cutting (14 Stages)';
   }
+
+  /// Resolves the expected duration (in hours) for a Cutting or Non-Cutting stage.
+  static int getDefaultDurationHours({String? templateStepId, String? stageName}) {
+    final all = [...cuttingStages(), ...nonCuttingStages()];
+    final id = (templateStepId ?? '').trim().toLowerCase();
+    if (id.isNotEmpty) {
+      for (final s in all) {
+        if (s.id.toLowerCase() == id) return s.defaultDurationHours;
+      }
+    }
+    final name = (stageName ?? '').trim().toLowerCase();
+    if (name.isNotEmpty) {
+      for (final s in all) {
+        if (s.name.toLowerCase() == name) return s.defaultDurationHours;
+      }
+    }
+    return 0;
+  }
 }

@@ -12,7 +12,51 @@ final productionRepositoryProvider = Provider<ProductionRepository>((ref) {
   return ProductionRepository(firestore: firestore);
 });
 
-/// Real-time stream of all production orders in the organization.
+/// Filter state for bounding production order queries (supports date range and history limit).
+class ProductionOrderFilterState {
+  final DateTime? startDate;
+  final DateTime? endDate;
+  final int limit;
+
+  const ProductionOrderFilterState({
+    this.startDate,
+    this.endDate,
+    this.limit = 100,
+  });
+
+  ProductionOrderFilterState copyWith({
+    DateTime? startDate,
+    DateTime? endDate,
+    int? limit,
+    bool clearDates = false,
+  }) {
+    return ProductionOrderFilterState(
+      startDate: clearDates ? null : (startDate ?? this.startDate),
+      endDate: clearDates ? null : (endDate ?? this.endDate),
+      limit: limit ?? this.limit,
+    );
+  }
+}
+
+class ProductionOrderFilterNotifier extends Notifier<ProductionOrderFilterState> {
+  @override
+  ProductionOrderFilterState build() => const ProductionOrderFilterState();
+
+  void update(ProductionOrderFilterState Function(ProductionOrderFilterState) updater) {
+    state = updater(state);
+  }
+
+  void reset() {
+    state = const ProductionOrderFilterState();
+  }
+}
+
+final productionOrderFilterProvider =
+    NotifierProvider<ProductionOrderFilterNotifier, ProductionOrderFilterState>(
+  ProductionOrderFilterNotifier.new,
+);
+
+/// Real-time stream of recent production orders in the organization, bounded by [productionOrderFilterProvider].
 final productionOrdersStreamProvider = StreamProvider<List<ProductionOrder>>((ref) {
   final authState = ref.watch(authStateProvider);
   final orgId = authState.user?.organizationId;
@@ -21,8 +65,14 @@ final productionOrdersStreamProvider = StreamProvider<List<ProductionOrder>>((re
     return Stream.value([]);
   }
 
+  final filter = ref.watch(productionOrderFilterProvider);
   final repository = ref.watch(productionRepositoryProvider);
-  return repository.getOrdersStream(orgId);
+  return repository.getOrdersStream(
+    orgId,
+    limit: filter.limit,
+    startDate: filter.startDate,
+    endDate: filter.endDate,
+  );
 });
 
 /// Count of active (in production or scheduled) work orders.
@@ -84,6 +134,21 @@ final employeeAssignedProcessesStreamProvider = StreamProvider<List<OrderProcess
   return repository.getAssignedProcessesForEmployee(orgId, uid, user?.fullName);
 });
 
+/// Real-time stream of all processes (including completed orders) assigned to the logged-in employee.
+final employeeAllAssignedProcessesStreamProvider = StreamProvider<List<OrderProcessModel>>((ref) {
+  final authState = ref.watch(authStateProvider);
+  final user = authState.user;
+  final orgId = user?.organizationId;
+  final uid = user?.uid;
+
+  if (orgId == null || orgId.isEmpty || uid == null || uid.isEmpty) {
+    return Stream.value([]);
+  }
+
+  final repository = ref.watch(productionRepositoryProvider);
+  return repository.getAssignedProcessesForEmployee(orgId, uid, user?.fullName, 50, true);
+});
+
 /// Real-time stream of all process stages across all active orders in the organization.
 final allActiveProcessesStreamProvider = StreamProvider<List<OrderProcessModel>>((ref) {
   final authState = ref.watch(authStateProvider);
@@ -96,6 +161,20 @@ final allActiveProcessesStreamProvider = StreamProvider<List<OrderProcessModel>>
 
   final repository = ref.watch(productionRepositoryProvider);
   return repository.getAllActiveProcessesStream(orgId);
+});
+
+/// Real-time stream of all process stages across active and completed orders for efficiency evaluation.
+final allOrganizationProcessesStreamProvider = StreamProvider<List<OrderProcessModel>>((ref) {
+  final authState = ref.watch(authStateProvider);
+  final user = authState.user;
+  final orgId = user?.organizationId;
+
+  if (orgId == null || orgId.isEmpty) {
+    return Stream.value([]);
+  }
+
+  final repository = ref.watch(productionRepositoryProvider);
+  return repository.getAllProcessesStream(orgId);
 });
 
 /// Real-time stream of all Jobwork Purchase Orders for an order.

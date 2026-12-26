@@ -1165,7 +1165,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            '${order?.orderNumber ?? stage.orderId} • ${stage.assignedEmployeeName}',
+                            '${order?.orderNumber ?? stage.orderId} • ${stage.assignedOperatorsDisplay}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(

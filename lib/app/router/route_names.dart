@@ -15,6 +15,9 @@ class RouteNames {
   static const String adminBilling = '/admin/billing';
   static const String adminBillingCreate = '/admin/billing/create';
   static const String adminBillingDetails = '/admin/billing/:id';
+  static const String adminQuotations = '/admin/quotations';
+  static const String adminQuotationCreate = '/admin/quotations/create';
+  static const String adminQuotationDetails = '/admin/quotations/:id';
   static const String employeeDashboard = '/employee/dashboard';
   static const String profile = '/profile';
 }

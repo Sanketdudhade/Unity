@@ -367,12 +367,13 @@ final adminDashboardSummaryProvider = Provider<AdminDashboardSummary>((ref) {
 
   // Actionable stage alerts (approvals & blockers)
   final attentionStages = activeStages
-      .where((s) => s.isPendingApproval || s.isBlocked || s.isReworkRequired)
+      .where((s) =>
+          s.isPendingApproval || s.showBlockerIndicator || s.isReworkRequired)
       .toList()
     ..sort((a, b) {
       // Blocked/rework first, then pending approval
-      final aBlocked = a.isBlocked || a.isReworkRequired;
-      final bBlocked = b.isBlocked || b.isReworkRequired;
+      final aBlocked = a.showBlockerIndicator || a.isReworkRequired;
+      final bBlocked = b.showBlockerIndicator || b.isReworkRequired;
       if (aBlocked != bBlocked) return aBlocked ? -1 : 1;
       return (a.dueAt ?? DateTime(2099)).compareTo(b.dueAt ?? DateTime(2099));
     });
@@ -414,7 +415,7 @@ final adminDashboardSummaryProvider = Provider<AdminDashboardSummary>((ref) {
       title: 'Step ${s.sequence}: ${s.name}',
       stage: s.name,
       workOrder: orderLabel,
-      assignedToName: s.assignedEmployeeName,
+      assignedToName: s.assignedOperatorsDisplay,
       status: s.status,
       priority: matchingOrder?.priority ?? 'normal',
       dueDate: s.dueAt,

@@ -9,10 +9,10 @@ class InvoiceNumberService {
       : _firestore = firestore ?? FirebaseFirestore.instance;
 
   String _counterCollectionPath() {
-    if (orgId != null && orgId!.isNotEmpty) {
-      return FirestorePaths.invoiceCountersCollection(orgId!);
+    if (orgId == null || orgId!.trim().isEmpty) {
+      throw StateError('Organization ID is required for invoice numbering.');
     }
-    return FirestorePaths.invoiceCounters;
+    return FirestorePaths.invoiceCountersCollection(orgId!.trim());
   }
 
   /// Returns the Financial Year string for the given date (e.g. "2026-27").
@@ -33,12 +33,13 @@ class InvoiceNumberService {
   /// Uses Firestore runTransaction to guarantee uniqueness and prevent race conditions.
   Future<String> generateNextInvoiceNumber({
     String prefix = 'UT',
+    String counterDocPrefix = 'FY',
     DateTime? date,
   }) async {
     final fy = getFinancialYear(date);
     final counterRef = _firestore
         .collection(_counterCollectionPath())
-        .doc('FY_$fy');
+        .doc('${counterDocPrefix}_$fy');
 
     return await _firestore.runTransaction<String>((transaction) async {
       final snapshot = await transaction.get(counterRef);
@@ -69,6 +70,7 @@ class InvoiceNumberService {
   /// Peeks the next prospective invoice number without advancing the counter.
   Future<String> peekNextInvoiceNumber({
     String prefix = 'UT',
+    String counterDocPrefix = 'FY',
     DateTime? date,
   }) async {
     final fy = getFinancialYear(date);
@@ -77,7 +79,7 @@ class InvoiceNumberService {
     try {
       final counterDoc = await _firestore
           .collection(_counterCollectionPath())
-          .doc('FY_$fy')
+          .doc('${counterDocPrefix}_$fy')
           .get();
 
       if (counterDoc.exists && counterDoc.data() != null) {

@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unity/features/production/data/models/order_process_model.dart';
 import 'package:unity/features/production/data/models/sub_process_model.dart';
@@ -32,6 +33,8 @@ void main() {
       expect(map['title'], 'Rough Milling');
       expect(map['assignedEmployeeUid'], 'emp_001');
       expect(map['status'], 'ASSIGNED');
+      expect(map['createdAt'], isA<Timestamp>());
+      expect(map['updatedAt'], isA<Timestamp>());
 
       final fromMap = SubProcessModel.fromMap(map);
       expect(fromMap.id, sp.id);

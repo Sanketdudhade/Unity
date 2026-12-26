@@ -54,15 +54,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final authState = ref.watch(authStateProvider);
     final isSubmitting = authState.status == AuthStatus.authenticating;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isSmallMobile = screenWidth < 360;
+    final textPrimary = colorScheme.onSurface;
+    final textSecondary = isDark ? const Color(0xFFA6B6CB) : AppColors.textSecondary;
+    final errorColor = colorScheme.error;
+    final errorBg = isDark
+        ? errorColor.withValues(alpha: 0.14)
+        : AppColors.errorLight;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 24.0,
-              vertical: 32.0,
+            padding: EdgeInsets.symmetric(
+              horizontal: isSmallMobile ? 16.0 : 24.0,
+              vertical: isSmallMobile ? 20.0 : 32.0,
             ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
@@ -70,10 +81,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
-                  side: const BorderSide(color: AppColors.border),
+                  side: BorderSide(color: colorScheme.outline),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(32.0),
+                  padding: EdgeInsets.all(isSmallMobile ? 20.0 : 32.0),
                   child: Form(
                     key: _formKey,
                     child: Column(
@@ -111,13 +122,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         Text(
                           'Unity Technologies',
                           textAlign: TextAlign.center,
-                          style: AppTextStyles.headlineSmall,
+                          style: AppTextStyles.headlineSmall.copyWith(
+                            color: textPrimary,
+                          ),
                         ),
                         const SizedBox(height: 6),
                         Text(
                           'Enter your organizational credentials to proceed',
                           textAlign: TextAlign.center,
-                          style: AppTextStyles.bodyMedium,
+                          style: AppTextStyles.bodyMedium.copyWith(
+                            color: textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 28),
 
@@ -129,15 +144,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               vertical: 12,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.errorLight,
+                              color: errorBg,
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: AppColors.error),
+                              border: Border.all(color: errorColor),
                             ),
                             child: Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.error_outline_rounded,
-                                  color: AppColors.error,
+                                  color: errorColor,
                                   size: 20,
                                 ),
                                 const SizedBox(width: 10),
@@ -145,16 +160,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   child: Text(
                                     authState.errorMessage!,
                                     style: AppTextStyles.bodySmall.copyWith(
-                                      color: AppColors.error,
+                                      color: errorColor,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                 ),
                                 IconButton(
-                                  icon: const Icon(
+                                  icon: Icon(
                                     Icons.close_rounded,
                                     size: 16,
-                                    color: AppColors.error,
+                                    color: errorColor,
                                   ),
                                   onPressed: () {
                                     ref
@@ -169,7 +184,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ],
 
                         // Email Field
-                        Text('Email Address', style: AppTextStyles.labelMedium),
+                        Text(
+                          'Email Address',
+                          style: AppTextStyles.labelMedium.copyWith(
+                            color: textPrimary,
+                          ),
+                        ),
                         const SizedBox(height: 6),
                         TextFormField(
                           controller: _emailController,
@@ -177,12 +197,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           autocorrect: false,
                           enabled: !isSubmitting,
                           textInputAction: TextInputAction.next,
-                          decoration: const InputDecoration(
+                          style: TextStyle(color: textPrimary),
+                          decoration: InputDecoration(
                             hintText: 'name@organization.com',
                             prefixIcon: Icon(
                               Icons.mail_outline_rounded,
                               size: 20,
-                              color: AppColors.textMuted,
+                              color: textSecondary,
                             ),
                           ),
                           validator: (value) {
@@ -199,7 +220,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         const SizedBox(height: 20),
 
                         // Password Field
-                        Text('Password', style: AppTextStyles.labelMedium),
+                        Text(
+                          'Password',
+                          style: AppTextStyles.labelMedium.copyWith(
+                            color: textPrimary,
+                          ),
+                        ),
                         const SizedBox(height: 6),
                         TextFormField(
                           controller: _passwordController,
@@ -207,12 +233,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           enabled: !isSubmitting,
                           textInputAction: TextInputAction.done,
                           onFieldSubmitted: (_) => _handleLogin(),
+                          style: TextStyle(color: textPrimary),
                           decoration: InputDecoration(
                             hintText: '••••••••',
-                            prefixIcon: const Icon(
+                            prefixIcon: Icon(
                               Icons.lock_outline_rounded,
                               size: 20,
-                              color: AppColors.textMuted,
+                              color: textSecondary,
                             ),
                             suffixIcon: IconButton(
                               icon: Icon(
@@ -220,7 +247,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     ? Icons.visibility_outlined
                                     : Icons.visibility_off_outlined,
                                 size: 20,
-                                color: AppColors.textMuted,
+                                color: textSecondary,
                               ),
                               onPressed: () {
                                 setState(() {
@@ -253,7 +280,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             child: Text(
                               'Forgot Password?',
                               style: AppTextStyles.labelMedium.copyWith(
-                                color: AppColors.primary,
+                                color: colorScheme.primary,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -268,12 +295,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             padding: const EdgeInsets.symmetric(vertical: 16),
                           ),
                           child: isSubmitting
-                              ? const SizedBox(
+                              ? SizedBox(
                                   height: 20,
                                   width: 20,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: Colors.white,
+                                    color: colorScheme.onPrimary,
                                   ),
                                 )
                               : const Text('Sign In'),
@@ -285,7 +312,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           'Accounts are provisioned by system administration.\nPublic registration is disabled.',
                           textAlign: TextAlign.center,
                           style: AppTextStyles.bodySmall.copyWith(
-                            color: AppColors.textMuted,
+                            color: textSecondary,
                           ),
                         ),
                       ],

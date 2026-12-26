@@ -190,7 +190,7 @@ class _QueryDetailsScreenState extends ConsumerState<QueryDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authStateProvider).user;
-    final orgId = user?.organizationId ?? 'org_unity_001';
+    final orgId = user?.organizationId ?? '';
     final isAdmin = user?.role == UserRole.admin;
 
     final sevColor = _getSeverityColor(_currentQuery.severity);

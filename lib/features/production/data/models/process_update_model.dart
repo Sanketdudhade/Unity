@@ -11,6 +11,14 @@ class ProcessUpdateModel {
   final String? blockerReason;
   final String notes;
   final List<String> attachmentRefs;
+  final String? blockerStatus; // null/'OPEN', 'RESOLVED', 'SKIPPED'
+  final String? blockerResolvedByUid;
+  final String? blockerResolvedByName;
+  final DateTime? blockerResolvedAt;
+  final String? reworkStatus; // null/'OPEN', 'DONE'
+  final String? reworkCompletedByUid;
+  final String? reworkCompletedByName;
+  final DateTime? reworkCompletedAt;
   final DateTime? createdAt;
 
   const ProcessUpdateModel({
@@ -22,6 +30,14 @@ class ProcessUpdateModel {
     this.blockerReason,
     this.notes = '',
     this.attachmentRefs = const [],
+    this.blockerStatus,
+    this.blockerResolvedByUid,
+    this.blockerResolvedByName,
+    this.blockerResolvedAt,
+    this.reworkStatus,
+    this.reworkCompletedByUid,
+    this.reworkCompletedByName,
+    this.reworkCompletedAt,
     this.createdAt,
   });
 
@@ -51,6 +67,14 @@ class ProcessUpdateModel {
               ?.map((e) => e.toString())
               .toList() ??
           const [],
+      blockerStatus: (data['blockerStatus'] as String?)?.toUpperCase(),
+      blockerResolvedByUid: data['blockerResolvedByUid'] as String?,
+      blockerResolvedByName: data['blockerResolvedByName'] as String?,
+      blockerResolvedAt: parseDate(data['blockerResolvedAt']),
+      reworkStatus: (data['reworkStatus'] as String?)?.toUpperCase(),
+      reworkCompletedByUid: data['reworkCompletedByUid'] as String?,
+      reworkCompletedByName: data['reworkCompletedByName'] as String?,
+      reworkCompletedAt: parseDate(data['reworkCompletedAt']),
       createdAt: parseDate(data['createdAt']),
     );
   }
@@ -64,9 +88,24 @@ class ProcessUpdateModel {
       'blockerReason': blockerReason,
       'notes': notes.trim(),
       'attachmentRefs': attachmentRefs,
+      if (blockerStatus != null) 'blockerStatus': blockerStatus,
+      if (blockerResolvedByUid != null) 'blockerResolvedByUid': blockerResolvedByUid,
+      if (blockerResolvedByName != null) 'blockerResolvedByName': blockerResolvedByName,
+      if (blockerResolvedAt != null) 'blockerResolvedAt': Timestamp.fromDate(blockerResolvedAt!),
+      if (reworkStatus != null) 'reworkStatus': reworkStatus,
+      if (reworkCompletedByUid != null) 'reworkCompletedByUid': reworkCompletedByUid,
+      if (reworkCompletedByName != null) 'reworkCompletedByName': reworkCompletedByName,
+      if (reworkCompletedAt != null) 'reworkCompletedAt': Timestamp.fromDate(reworkCompletedAt!),
       'createdAt': createdAt != null ? Timestamp.fromDate(createdAt!) : FieldValue.serverTimestamp(),
     };
   }
 
-  bool get hasBlocker => blockerReason != null && blockerReason!.trim().isNotEmpty;
+  bool get isReworkNote => notes.trim().startsWith('Rework required:');
+  bool get isReworkDone => isReworkNote && reworkStatus == 'DONE';
+  bool get isReworkOpen => isReworkNote && !isReworkDone;
+  bool get hasBlocker =>
+      !isReworkNote && blockerReason != null && blockerReason!.trim().isNotEmpty;
+  bool get isBlockerResolved => hasBlocker && blockerStatus == 'RESOLVED';
+  bool get isBlockerSkipped => hasBlocker && blockerStatus == 'SKIPPED';
+  bool get isBlockerOpen => hasBlocker && !isBlockerResolved && !isBlockerSkipped;
 }

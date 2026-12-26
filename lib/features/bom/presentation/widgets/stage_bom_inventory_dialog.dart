@@ -126,8 +126,13 @@ class _StageBomInventoryDialogState extends ConsumerState<StageBomInventoryDialo
     final theme = Theme.of(context);
     final tokens = context.adminTokens;
     final screenMedia = MediaQuery.sizeOf(context);
-    final dialogWidth = min(960.0, screenMedia.width - 32);
-    final dialogHeight = min(720.0, screenMedia.height - 32);
+    final isCompactScreen = screenMedia.width < 640;
+    final dialogWidth = isCompactScreen
+        ? screenMedia.width - 24
+        : min(960.0, screenMedia.width - 48);
+    final dialogHeight = isCompactScreen
+        ? screenMedia.height - 32
+        : min(720.0, screenMedia.height - 48);
 
     // Filtered allocated items for view mode
     final allocatedComponents = widget.bom.mainComponents
@@ -173,64 +178,20 @@ class _StageBomInventoryDialogState extends ConsumerState<StageBomInventoryDialo
     ];
 
     return Dialog(
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: isCompactScreen ? 12 : 24,
+        vertical: isCompactScreen ? 16 : 24,
+      ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       child: Container(
         width: dialogWidth,
         height: dialogHeight,
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0F766E).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(Icons.inventory_2_rounded, color: Color(0xFF0F766E), size: 22),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF0F766E),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              'Step ${widget.process.sequence}',
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '${widget.process.name} — Stage Inventory',
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        'Product: ${widget.product.partCode} • Tool: ${widget.bom.toolName.isNotEmpty ? widget.bom.toolName : widget.bom.toolNo} (BOM V${widget.bom.version})',
-                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                if (!_isEditing)
-                  ElevatedButton.icon(
+        padding: EdgeInsets.all(isCompactScreen ? 14 : 20),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isCompact = constraints.maxWidth < 560;
+            final headerActionButton = !_isEditing
+                ? ElevatedButton.icon(
                     icon: const Icon(Icons.checklist_rounded, size: 16),
                     label: const Text('Edit / Select Items'),
                     style: ElevatedButton.styleFrom(
@@ -240,113 +201,213 @@ class _StageBomInventoryDialogState extends ConsumerState<StageBomInventoryDialo
                     ),
                     onPressed: () => setState(() => _isEditing = true),
                   )
-                else if (totalAllocated > 0)
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.visibility_outlined, size: 16),
-                    label: Text('View Allocated ($totalAllocated)'),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    ),
-                    onPressed: () => setState(() => _isEditing = false),
+                : (totalAllocated > 0
+                    ? OutlinedButton.icon(
+                        icon: const Icon(Icons.visibility_outlined, size: 16),
+                        label: Text('View Allocated ($totalAllocated)'),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        ),
+                        onPressed: () => setState(() => _isEditing = false),
+                      )
+                    : null);
+
+            final countBadge = Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: _selectedIds.isNotEmpty
+                    ? Colors.green.withValues(alpha: 0.12)
+                    : theme.colorScheme.surfaceVariant,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: _selectedIds.isNotEmpty
+                      ? Colors.green.withValues(alpha: 0.4)
+                      : theme.colorScheme.outline,
+                ),
+              ),
+              child: Text(
+                '${_selectedIds.length} / ${widget.bom.totalItemsCount} BOM Items Allocated to this Stage',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: _selectedIds.isNotEmpty
+                      ? Colors.green[800]
+                      : theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            );
+
+            final footerActions = <Widget>[
+              if (_isEditing) ...[
+                TextButton(
+                  onPressed: _isSaving
+                      ? null
+                      : () => setState(() {
+                            try {
+                              _selectedIds = Set.from(widget.process.selectedBomItemIds);
+                            } catch (_) {
+                              _selectedIds = {};
+                            }
+                            _isEditing = totalAllocated > 0 ? false : true;
+                          }),
+                  child: const Text('Cancel Changes'),
+                ),
+                ElevatedButton.icon(
+                  icon: _isSaving
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.check_rounded, size: 16),
+                  label: const Text('Save Stage Inventory'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0F766E),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   ),
-                const SizedBox(width: 8),
-                IconButton(
-                  icon: const Icon(Icons.close_rounded),
+                  onPressed: _isSaving ? null : _saveAllocations,
+                ),
+              ] else
+                TextButton(
                   onPressed: () => Navigator.pop(context),
+                  child: const Text('Close'),
                 ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            const Divider(height: 1),
-            const SizedBox(height: 12),
+            ];
 
-            // Content Area
-            Expanded(
-              child: _isEditing
-                  ? _buildSelectionView(
-                      theme: theme,
-                      tokens: tokens,
-                      sections: sections,
-                      components: filteredComponents,
-                      standards: filteredStandards,
-                    )
-                  : _buildAllocatedView(
-                      theme: theme,
-                      tokens: tokens,
-                      allocatedComponents: allocatedComponents,
-                      allocatedStandards: allocatedStandards,
-                    ),
-            ),
-
-            const SizedBox(height: 12),
-            const Divider(height: 1),
-            const SizedBox(height: 12),
-
-            // Footer
-            Row(
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: _selectedIds.isNotEmpty
-                        ? Colors.green.withValues(alpha: 0.12)
-                        : theme.colorScheme.surfaceVariant,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: _selectedIds.isNotEmpty
-                          ? Colors.green.withValues(alpha: 0.4)
-                          : theme.colorScheme.outline,
+                // Header
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F766E).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(Icons.inventory_2_rounded, color: Color(0xFF0F766E), size: 22),
                     ),
-                  ),
-                  child: Text(
-                    '${_selectedIds.length} / ${widget.bom.totalItemsCount} BOM Items Allocated to this Stage',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: _selectedIds.isNotEmpty ? Colors.green[800] : theme.colorScheme.onSurfaceVariant,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF0F766E),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  'Step ${widget.process.sequence}',
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '${widget.process.name} — Stage Inventory',
+                                  style: TextStyle(
+                                    fontSize: isCompact ? 14.5 : 16,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Product: ${widget.product.partCode} • Tool: ${widget.bom.toolName.isNotEmpty ? widget.bom.toolName : widget.bom.toolNo} (BOM V${widget.bom.version})',
+                            style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                    if (!isCompact && headerActionButton != null) ...[
+                      const SizedBox(width: 8),
+                      headerActionButton,
+                    ],
+                    const SizedBox(width: 4),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      constraints: const BoxConstraints(),
+                      padding: const EdgeInsets.all(6),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
                 ),
-                const Spacer(),
-                if (_isEditing) ...[
-                  TextButton(
-                    onPressed: _isSaving
-                        ? null
-                        : () => setState(() {
-                              try {
-                                _selectedIds = Set.from(widget.process.selectedBomItemIds);
-                              } catch (_) {
-                                _selectedIds = {};
-                              }
-                              _isEditing = totalAllocated > 0 ? false : true;
-                            }),
-                    child: const Text('Cancel Changes'),
+                if (isCompact && headerActionButton != null) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: headerActionButton,
                   ),
-                  const SizedBox(width: 8),
-                  ElevatedButton.icon(
-                    icon: _isSaving
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                          )
-                        : const Icon(Icons.check_rounded, size: 16),
-                    label: const Text('Save Stage Inventory'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0F766E),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    ),
-                    onPressed: _isSaving ? null : _saveAllocations,
-                  ),
-                ] else
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Close'),
+                ],
+                const SizedBox(height: 12),
+                const Divider(height: 1),
+                const SizedBox(height: 10),
+
+                // Content Area
+                Expanded(
+                  child: _isEditing
+                      ? _buildSelectionView(
+                          theme: theme,
+                          tokens: tokens,
+                          isCompact: isCompact,
+                          sections: sections,
+                          components: filteredComponents,
+                          standards: filteredStandards,
+                        )
+                      : _buildAllocatedView(
+                          theme: theme,
+                          tokens: tokens,
+                          allocatedComponents: allocatedComponents,
+                          allocatedStandards: allocatedStandards,
+                        ),
+                ),
+
+                const SizedBox(height: 10),
+                const Divider(height: 1),
+                const SizedBox(height: 10),
+
+                // Responsive Footer (stacks cleanly on Android / narrow Windows)
+                if (isCompact)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      countBadge,
+                      const SizedBox(height: 10),
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: footerActions,
+                      ),
+                    ],
+                  )
+                else
+                  Row(
+                    children: [
+                      Flexible(child: countBadge),
+                      const SizedBox(width: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: footerActions,
+                      ),
+                    ],
                   ),
               ],
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
@@ -547,71 +608,86 @@ class _StageBomInventoryDialogState extends ConsumerState<StageBomInventoryDialo
   Widget _buildSelectionView({
     required ThemeData theme,
     required dynamic tokens,
+    required bool isCompact,
     required List<String> sections,
     required List<BomComponentItem> components,
     required List<BomStandardItem> standards,
   }) {
+    final searchField = SizedBox(
+      height: 38,
+      child: TextField(
+        controller: _searchController,
+        decoration: InputDecoration(
+          hintText: 'Search BOM part name, det #, material or code...',
+          prefixIcon: const Icon(Icons.search_rounded, size: 18),
+          suffixIcon: _searchQuery.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(Icons.clear_rounded, size: 16),
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() => _searchQuery = '');
+                  },
+                )
+              : null,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+        ),
+        onChanged: (val) => setState(() => _searchQuery = val),
+      ),
+    );
+
+    final selectAllBtn = OutlinedButton.icon(
+      icon: const Icon(Icons.select_all_rounded, size: 15),
+      label: const Text('Select All Visible'),
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        textStyle: const TextStyle(fontSize: 11),
+      ),
+      onPressed: () {
+        setState(() {
+          for (final c in components) {
+            _selectedIds.add(c.id);
+          }
+          for (final s in standards) {
+            _selectedIds.add(s.id);
+          }
+        });
+      },
+    );
+
+    final deselectAllBtn = OutlinedButton.icon(
+      icon: const Icon(Icons.deselect_rounded, size: 15),
+      label: const Text('Deselect All'),
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        textStyle: const TextStyle(fontSize: 11),
+      ),
+      onPressed: () => setState(() => _selectedIds.clear()),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Filter bar & Search
-        Row(
-          children: [
-            Expanded(
-              flex: 3,
-              child: SizedBox(
-                height: 38,
-                child: TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    hintText: 'Search BOM part name, det #, material or code...',
-                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                    suffixIcon: _searchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear_rounded, size: 16),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                          )
-                        : null,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
-                  ),
-                  onChanged: (val) => setState(() => _searchQuery = val),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.select_all_rounded, size: 15),
-              label: const Text('Select All Visible'),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                textStyle: const TextStyle(fontSize: 11),
-              ),
-              onPressed: () {
-                setState(() {
-                  for (final c in components) {
-                    _selectedIds.add(c.id);
-                  }
-                  for (final s in standards) {
-                    _selectedIds.add(s.id);
-                  }
-                });
-              },
-            ),
-            const SizedBox(width: 6),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.deselect_rounded, size: 15),
-              label: const Text('Deselect All'),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                textStyle: const TextStyle(fontSize: 11),
-              ),
-              onPressed: () => setState(() => _selectedIds.clear()),
-            ),
-          ],
-        ),
+        // Filter bar & Search (stacks on mobile/narrow screens so search remains readable)
+        if (isCompact) ...[
+          searchField,
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(child: selectAllBtn),
+              const SizedBox(width: 8),
+              Expanded(child: deselectAllBtn),
+            ],
+          ),
+        ] else
+          Row(
+            children: [
+              Expanded(flex: 3, child: searchField),
+              const SizedBox(width: 12),
+              selectAllBtn,
+              const SizedBox(width: 6),
+              deselectAllBtn,
+            ],
+          ),
         const SizedBox(height: 10),
 
         // Section Filter Chips

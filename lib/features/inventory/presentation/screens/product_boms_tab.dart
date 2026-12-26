@@ -174,37 +174,34 @@ class _ProductBomsTabState extends ConsumerState<ProductBomsTab> {
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(color: theme.colorScheme.outline),
                       ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                        // Code Badge
-                        Container(
-                          width: 44,
-                          height: 44,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: tokens.primarySoft,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Icon(Icons.precision_manufacturing_outlined, color: theme.colorScheme.primary, size: 22),
-                        ),
-                        const SizedBox(width: 14),
-
-                        // Info
-                        Expanded(
-                          flex: 3,
-                          child: Column(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final isCompact = constraints.maxWidth < 680;
+                          final iconBadge = Container(
+                            width: 44,
+                            height: 44,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: tokens.primarySoft,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Icon(Icons.precision_manufacturing_outlined, color: theme.colorScheme.primary, size: 22),
+                          );
+                          final infoColumn = Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
                                 children: [
-                                  Text(
-                                    prod.partCode,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: theme.colorScheme.primary,
-                                      fontFamily: 'monospace',
+                                  Flexible(
+                                    child: Text(
+                                      prod.partCode,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: theme.colorScheme.primary,
+                                        fontFamily: 'monospace',
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
                                   const SizedBox(width: 8),
@@ -227,13 +224,8 @@ class _ProductBomsTabState extends ConsumerState<ProductBomsTab> {
                                 ),
                               ],
                             ],
-                          ),
-                        ),
-
-                        // BOM Status
-                        Expanded(
-                          flex: 2,
-                          child: Column(
+                          );
+                          final statusColumn = Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               StatusChip(
@@ -249,55 +241,85 @@ class _ProductBomsTabState extends ConsumerState<ProductBomsTab> {
                                 style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
                               ),
                             ],
-                          ),
-                        ),
+                          );
+                          final actionsWrap = Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              if (prod.hasBom)
+                                ElevatedButton.icon(
+                                  icon: const Icon(Icons.account_tree_outlined, size: 15),
+                                  label: const Text('Manage BOM'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: theme.colorScheme.primary,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                    textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                  ),
+                                  onPressed: () => _openBomViewer(prod),
+                                )
+                              else
+                                ElevatedButton.icon(
+                                  icon: const Icon(Icons.upload_file_rounded, size: 15),
+                                  label: const Text('Import BOM'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: theme.colorScheme.primary,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                    textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                  ),
+                                  onPressed: () => _openImportDialog(prod),
+                                ),
+                              if (prod.hasBom)
+                                OutlinedButton.icon(
+                                  icon: const Icon(Icons.file_upload_outlined, size: 15),
+                                  label: const Text('Replace'),
+                                  style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                  ),
+                                  onPressed: () => _openImportDialog(prod),
+                                ),
+                            ],
+                          );
 
-                        // Action Buttons
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            if (prod.hasBom)
-                              ElevatedButton.icon(
-                                icon: const Icon(Icons.account_tree_outlined, size: 15),
-                                label: const Text('Manage BOM'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: theme.colorScheme.primary,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                          if (isCompact) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    iconBadge,
+                                    const SizedBox(width: 12),
+                                    Expanded(child: infoColumn),
+                                  ],
                                 ),
-                                onPressed: () => _openBomViewer(prod),
-                              )
-                            else
-                              ElevatedButton.icon(
-                                icon: const Icon(Icons.upload_file_rounded, size: 15),
-                                label: const Text('Import BOM'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: theme.colorScheme.primary,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                                ),
-                                onPressed: () => _openImportDialog(prod),
-                              ),
-                            if (prod.hasBom)
-                              OutlinedButton.icon(
-                                icon: const Icon(Icons.file_upload_outlined, size: 15),
-                                label: const Text('Replace'),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                                ),
-                                onPressed: () => _openImportDialog(prod),
-                              ),
-                          ],
-                        ),
-                      ],
+                                const SizedBox(height: 10),
+                                statusColumn,
+                                const SizedBox(height: 10),
+                                actionsWrap,
+                              ],
+                            );
+                          }
+
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              iconBadge,
+                              const SizedBox(width: 14),
+                              Expanded(flex: 3, child: infoColumn),
+                              const SizedBox(width: 12),
+                              Expanded(flex: 2, child: statusColumn),
+                              actionsWrap,
+                            ],
+                          );
+                        },
+                      ),
                     ),
-                  ),
                   );
                 },
               );

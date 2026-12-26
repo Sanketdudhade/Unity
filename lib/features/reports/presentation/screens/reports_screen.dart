@@ -210,8 +210,8 @@ class ReportsScreen extends ConsumerWidget {
                               ),
                               const SizedBox(height: 8),
                               _QuickReportExportTile(
-                                title: 'Workforce Staff',
-                                subtitle: 'Roles & Directory',
+                                title: 'Workforce Efficiency',
+                                subtitle: 'Efficiency, Strengths & Staff',
                                 icon: Icons.people_rounded,
                                 color: tokens.info,
                                 isHorizontal: true,
@@ -260,8 +260,8 @@ class ReportsScreen extends ConsumerWidget {
                             const SizedBox(width: 12),
                             Expanded(
                               child: _QuickReportExportTile(
-                                title: 'Workforce Staff',
-                                subtitle: 'Roles & Directory',
+                                title: 'Workforce Efficiency',
+                                subtitle: 'Efficiency, Strengths & Staff',
                                 icon: Icons.people_rounded,
                                 color: tokens.info,
                                 onTap: () {

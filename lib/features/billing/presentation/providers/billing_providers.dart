@@ -4,11 +4,12 @@ import '../../data/models/company_billing_config_model.dart';
 import '../../data/models/customer_billing_model.dart';
 import '../../data/models/invoice_model.dart';
 import '../../data/models/invoice_payment_model.dart';
+import '../../data/models/quotation_model.dart';
 import '../../data/repositories/billing_repository.dart';
 
 final billingRepositoryProvider = Provider<BillingRepository>((ref) {
   final authState = ref.watch(authStateProvider);
-  final orgId = authState.user?.organizationId ?? 'org_unity_001';
+  final orgId = authState.user?.organizationId;
   return BillingRepository(orgId: orgId);
 });
 
@@ -16,6 +17,9 @@ final billingRepositoryProvider = Provider<BillingRepository>((ref) {
 final companyBillingConfigProvider =
     FutureProvider<CompanyBillingConfigModel>((ref) async {
   final repo = ref.watch(billingRepositoryProvider);
+  if (repo.orgId == null || repo.orgId!.isEmpty) {
+    return CompanyBillingConfigModel.defaultConfig();
+  }
   return repo.getCompanyBillingConfig();
 });
 
@@ -23,19 +27,46 @@ final companyBillingConfigProvider =
 final billingCustomersStreamProvider =
     StreamProvider<List<CustomerBillingModel>>((ref) {
   final repo = ref.watch(billingRepositoryProvider);
+  if (repo.orgId == null || repo.orgId!.isEmpty) {
+    return Stream.value([]);
+  }
   return repo.streamCustomers();
 });
 
-/// Stream of all invoices
+/// Stream of invoices bounded by limit and optional date range
 final invoicesStreamProvider = StreamProvider<List<InvoiceModel>>((ref) {
   final repo = ref.watch(billingRepositoryProvider);
-  return repo.streamInvoices();
+  if (repo.orgId == null || repo.orgId!.isEmpty) {
+    return Stream.value([]);
+  }
+  final queryArgs = ref.watch(
+    billingFilterProvider.select(
+      (f) => (limit: f.limit, startDate: f.startDate, endDate: f.endDate),
+    ),
+  );
+  return repo.streamInvoices(
+    limit: queryArgs.limit,
+    startDate: queryArgs.startDate,
+    endDate: queryArgs.endDate,
+  );
+});
+
+/// Stream of customer quotations
+final quotationsStreamProvider = StreamProvider<List<QuotationModel>>((ref) {
+  final repo = ref.watch(billingRepositoryProvider);
+  if (repo.orgId == null || repo.orgId!.isEmpty) {
+    return Stream.value([]);
+  }
+  return repo.streamQuotations();
 });
 
 /// Stream of payments for a specific invoice
 final invoicePaymentsStreamProvider =
     StreamProvider.family<List<InvoicePaymentModel>, String>((ref, invoiceId) {
   final repo = ref.watch(billingRepositoryProvider);
+  if (repo.orgId == null || repo.orgId!.isEmpty) {
+    return Stream.value([]);
+  }
   return repo.streamPayments(invoiceId);
 });
 
@@ -46,6 +77,7 @@ class BillingFilterState {
   final String financialYearFilter; // 'ALL' or specific like '2026-27'
   final DateTime? startDate;
   final DateTime? endDate;
+  final int limit;
 
   const BillingFilterState({
     this.searchQuery = '',
@@ -53,6 +85,7 @@ class BillingFilterState {
     this.financialYearFilter = 'ALL',
     this.startDate,
     this.endDate,
+    this.limit = 100,
   });
 
   BillingFilterState copyWith({
@@ -61,6 +94,7 @@ class BillingFilterState {
     String? financialYearFilter,
     DateTime? startDate,
     DateTime? endDate,
+    int? limit,
     bool clearDates = false,
   }) {
     return BillingFilterState(
@@ -69,6 +103,7 @@ class BillingFilterState {
       financialYearFilter: financialYearFilter ?? this.financialYearFilter,
       startDate: clearDates ? null : (startDate ?? this.startDate),
       endDate: clearDates ? null : (endDate ?? this.endDate),
+      limit: limit ?? this.limit,
     );
   }
 }
@@ -118,6 +153,12 @@ final filteredInvoicesProvider = Provider<List<InvoiceModel>>((ref) {
 
           if (filter.paymentStatusFilter == 'OVERDUE') {
             if (!isOverdue) return false;
+          } else if (filter.paymentStatusFilter == 'PENDING') {
+            if (!inv.isUnpaid) return false;
+          } else if (filter.paymentStatusFilter == 'PARTIAL') {
+            if (!inv.isPartiallyPaid) return false;
+          } else if (filter.paymentStatusFilter == 'PAID') {
+            if (!inv.isPaid) return false;
           } else {
             if (inv.paymentStatus.toUpperCase() != filter.paymentStatusFilter) {
               return false;

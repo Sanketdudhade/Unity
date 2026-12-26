@@ -62,6 +62,13 @@ class AdminNavDestination {
       group: 'Management',
     ),
     AdminNavDestination(
+      title: 'Quotations',
+      route: RouteNames.adminQuotations,
+      icon: Icons.request_quote_outlined,
+      selectedIcon: Icons.request_quote_rounded,
+      group: 'Management',
+    ),
+    AdminNavDestination(
       title: 'Billing & Invoices',
       route: RouteNames.adminBilling,
       icon: Icons.receipt_long_outlined,
@@ -94,6 +101,7 @@ class AdminNavDestination {
     if (location.startsWith(RouteNames.adminEmployees)) return 'Personnel & Roles';
     if (location.startsWith(RouteNames.adminQueries)) return 'Shop-Floor Queries';
     if (location.startsWith(RouteNames.adminReports)) return 'Operational Reports & Audits';
+    if (location.startsWith(RouteNames.adminQuotations)) return 'Quotations & Estimates';
     if (location.startsWith(RouteNames.adminBilling)) return 'Billing & Invoices';
     if (location.startsWith(RouteNames.profile)) return 'Administrator Profile';
     return 'Admin Console';
@@ -120,6 +128,9 @@ class AdminNavDestination {
     }
     if (location.startsWith(RouteNames.adminReports)) {
       return 'Operational KPIs, CSV exports & audit trails';
+    }
+    if (location.startsWith(RouteNames.adminQuotations)) {
+      return 'Customer quotations, estimates & invoice conversion';
     }
     if (location.startsWith(RouteNames.adminBilling)) {
       return 'GST invoicing, customer ledger & payment receipts';

@@ -77,6 +77,59 @@ void main() {
       expect(map['createdAt'], isA<Timestamp>());
       expect((map['createdAt'] as Timestamp).toDate(), equals(now));
     });
+
+    test('ProcessUpdateModel tracks open, resolved, and skipped blocker statuses', () {
+      final openBlocker = ProcessUpdateModel.fromMap('u1', {
+        'actorUid': 'emp_1',
+        'blockerReason': 'Machine stuck',
+      });
+      expect(openBlocker.hasBlocker, isTrue);
+      expect(openBlocker.isBlockerOpen, isTrue);
+      expect(openBlocker.isBlockerResolved, isFalse);
+      expect(openBlocker.isBlockerSkipped, isFalse);
+
+      final resolvedBlocker = ProcessUpdateModel.fromMap('u2', {
+        'actorUid': 'emp_1',
+        'blockerReason': 'Machine stuck',
+        'blockerStatus': 'resolved',
+        'blockerResolvedByName': 'Sanket Admin',
+      });
+      expect(resolvedBlocker.isBlockerOpen, isFalse);
+      expect(resolvedBlocker.isBlockerResolved, isTrue);
+      expect(resolvedBlocker.isBlockerSkipped, isFalse);
+
+      final skippedBlocker = ProcessUpdateModel.fromMap('u3', {
+        'actorUid': 'emp_1',
+        'blockerReason': 'Minor delay',
+        'blockerStatus': 'SKIPPED',
+      });
+      expect(skippedBlocker.isBlockerOpen, isFalse);
+      expect(skippedBlocker.isBlockerResolved, isFalse);
+      expect(skippedBlocker.isBlockerSkipped, isTrue);
+
+      final reworkLog = ProcessUpdateModel.fromMap('u4', {
+        'actorUid': 'admin_1',
+        'blockerReason': 'Surface roughness too high',
+        'notes': 'Rework required: Surface roughness too high',
+      });
+      expect(reworkLog.isReworkNote, isTrue);
+      expect(reworkLog.isReworkOpen, isTrue);
+      expect(reworkLog.isReworkDone, isFalse);
+      expect(reworkLog.hasBlocker, isFalse);
+      expect(reworkLog.isBlockerOpen, isFalse);
+
+      final reworkDoneLog = ProcessUpdateModel.fromMap('u5', {
+        'actorUid': 'admin_1',
+        'blockerReason': 'Surface roughness too high',
+        'notes': 'Rework required: Surface roughness too high',
+        'reworkStatus': 'done',
+        'reworkCompletedByName': 'Aniket Bankar',
+      });
+      expect(reworkDoneLog.isReworkNote, isTrue);
+      expect(reworkDoneLog.isReworkOpen, isFalse);
+      expect(reworkDoneLog.isReworkDone, isTrue);
+      expect(reworkDoneLog.reworkCompletedByName, equals('Aniket Bankar'));
+    });
   });
 
   group('Phase 3: Station Progress & Daily Output Calculations', () {

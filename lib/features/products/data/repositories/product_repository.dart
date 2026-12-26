@@ -9,10 +9,11 @@ class ProductRepository {
 
   ProductRepository({required this.firestore});
 
-  /// Real-time stream of all products in [orgId].
-  Stream<List<ProductModel>> getProductsStream(String orgId) {
+  /// Real-time stream of products in [orgId] (bounded by [limit]).
+  Stream<List<ProductModel>> getProductsStream(String orgId, {int limit = 200}) {
     return firestore
         .collection(FirestorePaths.productsCollection(orgId))
+        .limit(limit)
         .snapshots()
         .map((snapshot) {
       return snapshot.docs

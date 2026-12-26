@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:unity/core/utils/date_utils.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/employees/presentation/providers/employee_providers.dart';
 import 'package:unity/features/production/data/models/order_process_model.dart';
@@ -75,6 +76,9 @@ class _StageSubProcessesDialogState extends ConsumerState<StageSubProcessesDialo
     }
   }
 
+  String get _effectiveOrderId =>
+      widget.process.orderId.isNotEmpty ? widget.process.orderId : widget.order.id;
+
   Future<void> _handleCreateSubProcess(String orgId) async {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
@@ -84,13 +88,24 @@ class _StageSubProcessesDialogState extends ConsumerState<StageSubProcessesDialo
       return;
     }
 
+    if (orgId.isEmpty || _effectiveOrderId.isEmpty || widget.process.id.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Cannot save sub-process: Missing order or organization ID.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
     setState(() => _isSaving = true);
     final messenger = ScaffoldMessenger.of(context);
 
     try {
+      final now = DateTime.now();
       final subProcess = SubProcessModel(
-        id: 'sp_${DateTime.now().millisecondsSinceEpoch}',
-        orderId: widget.order.id,
+        id: 'sp_${now.millisecondsSinceEpoch}',
+        orderId: _effectiveOrderId,
         processId: widget.process.id,
         stageSequence: widget.process.sequence,
         stageName: widget.process.name,
@@ -102,20 +117,18 @@ class _StageSubProcessesDialogState extends ConsumerState<StageSubProcessesDialo
         status: (_selectedEmployeeUid != null && _selectedEmployeeUid!.isNotEmpty)
             ? 'ASSIGNED'
             : 'NOT_STARTED',
-        createdAt: DateTime.now(),
-        updatedAt: DateTime.now(),
+        createdAt: now,
+        updatedAt: now,
       );
 
       await ref.read(productionRepositoryProvider).addSubProcess(
             orgId: orgId,
-            orderId: widget.order.id,
+            orderId: _effectiveOrderId,
             processId: widget.process.id,
             subProcess: subProcess,
           );
 
-      ref.invalidate(orderProcessesStreamProvider(widget.order.id));
-      ref.invalidate(employeeAssignedProcessesStreamProvider);
-
+      if (!mounted) return;
       setState(() {
         _isCreating = false;
         _isSaving = false;
@@ -129,6 +142,7 @@ class _StageSubProcessesDialogState extends ConsumerState<StageSubProcessesDialo
         SnackBar(content: Text('Sub-process "$title" created & assigned!')),
       );
     } catch (e) {
+      if (!mounted) return;
       setState(() => _isSaving = false);
       messenger.showSnackBar(
         SnackBar(content: Text('Failed to save sub-process: $e'), backgroundColor: Colors.red),
@@ -141,15 +155,13 @@ class _StageSubProcessesDialogState extends ConsumerState<StageSubProcessesDialo
     try {
       await ref.read(productionRepositoryProvider).updateSubProcessStatus(
             orgId: orgId,
-            orderId: widget.order.id,
+            orderId: _effectiveOrderId,
             processId: widget.process.id,
             subProcessId: sp.id,
             newStatus: newStatus,
           );
 
-      ref.invalidate(orderProcessesStreamProvider(widget.order.id));
-      ref.invalidate(employeeAssignedProcessesStreamProvider);
-
+      if (!mounted) return;
       messenger.showSnackBar(
         SnackBar(
           content: Text(
@@ -161,6 +173,7 @@ class _StageSubProcessesDialogState extends ConsumerState<StageSubProcessesDialo
         ),
       );
     } catch (e) {
+      if (!mounted) return;
       messenger.showSnackBar(
         SnackBar(content: Text('Failed to update status: $e'), backgroundColor: Colors.red),
       );
@@ -190,18 +203,17 @@ class _StageSubProcessesDialogState extends ConsumerState<StageSubProcessesDialo
     try {
       await ref.read(productionRepositoryProvider).deleteSubProcess(
             orgId: orgId,
-            orderId: widget.order.id,
+            orderId: _effectiveOrderId,
             processId: widget.process.id,
             subProcessId: sp.id,
           );
 
-      ref.invalidate(orderProcessesStreamProvider(widget.order.id));
-      ref.invalidate(employeeAssignedProcessesStreamProvider);
-
+      if (!mounted) return;
       messenger.showSnackBar(
         SnackBar(content: Text('Sub-process "${sp.title}" deleted.')),
       );
     } catch (e) {
+      if (!mounted) return;
       messenger.showSnackBar(
         SnackBar(content: Text('Failed to delete sub-process: $e'), backgroundColor: Colors.red),
       );
@@ -229,10 +241,10 @@ class _StageSubProcessesDialogState extends ConsumerState<StageSubProcessesDialo
     final isDark = theme.brightness == Brightness.dark;
     final user = ref.watch(authStateProvider).user;
     final isAdmin = user?.role.isAdmin ?? false;
-    final orgId = user?.organizationId ?? 'org_unity_001';
+    final orgId = user?.organizationId ?? '';
 
     // Stream live processes to keep sub-processes real-time
-    final processesAsync = ref.watch(orderProcessesStreamProvider(widget.order.id));
+    final processesAsync = ref.watch(orderProcessesStreamProvider(_effectiveOrderId));
     final liveProcess = processesAsync.value?.firstWhere(
           (p) => p.id == widget.process.id,
           orElse: () => widget.process,
@@ -717,6 +729,30 @@ class _StageSubProcessesDialogState extends ConsumerState<StageSubProcessesDialo
                 ),
             ],
           ),
+          if (sp.startedAt != null || sp.completedAt != null) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                if (sp.startedAt != null)
+                  Text(
+                    'Started: ${FactoryDateUtils.formatFactoryDateTime(sp.startedAt)}',
+                    style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
+                  ),
+                if (sp.completedAt != null)
+                  Text(
+                    'Completed: ${FactoryDateUtils.formatFactoryDateTime(sp.completedAt)}',
+                    style: const TextStyle(fontSize: 11, color: Color(0xFF16A34A), fontWeight: FontWeight.w600),
+                  ),
+                if (sp.startedAt != null && sp.completedAt != null)
+                  Text(
+                    'Time: ${FactoryDateUtils.formatDuration(sp.completedAt!.difference(sp.startedAt!).isNegative ? Duration.zero : sp.completedAt!.difference(sp.startedAt!))}',
+                    style: const TextStyle(fontSize: 11, color: Color(0xFF0284C7), fontWeight: FontWeight.w700),
+                  ),
+              ],
+            ),
+          ],
 
           // Action buttons
           const SizedBox(height: 12),

@@ -184,8 +184,8 @@ class InvoiceModel {
   bool get isCancelled => status == 'CANCELLED';
 
   bool get isPaid => paymentStatus == 'PAID';
-  bool get isPartiallyPaid => paymentStatus == 'PARTIALLY_PAID';
-  bool get isUnpaid => paymentStatus == 'UNPAID';
+  bool get isPartiallyPaid => paymentStatus == 'PARTIALLY_PAID' || paymentStatus == 'PARTIAL';
+  bool get isUnpaid => paymentStatus == 'UNPAID' || paymentStatus == 'PENDING';
   bool get isOverdue => paymentStatus == 'OVERDUE';
 
   factory InvoiceModel.fromFirestore(DocumentSnapshot doc) {

@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -9,6 +10,14 @@ class InvoicePdfService {
   /// Generates the standard A4 GST Tax Invoice PDF.
   Future<Uint8List> generatePdf(InvoiceModel invoice) async {
     final pdf = pw.Document();
+
+    pw.MemoryImage? logoImage;
+    try {
+      final data = await rootBundle.load('assets/icons/invoice_logo.jpg');
+      logoImage = pw.MemoryImage(data.buffer.asUint8List());
+    } catch (_) {
+      // Allow headless unit tests without Flutter asset bundles to pass.
+    }
 
     final isIntraState = invoice.customerSnapshot.stateCode.trim() ==
         invoice.companySnapshot.stateCode.trim();
@@ -26,7 +35,7 @@ class InvoicePdfService {
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
               children: [
                 _buildHeaderTitle(invoice),
-                _buildCompanyAndInvoiceDetails(invoice),
+                _buildCompanyAndInvoiceDetails(invoice, logoImage),
                 _buildCustomerDetails(invoice),
                 _buildItemsTable(invoice),
                 _buildTotalsSection(invoice),
@@ -80,7 +89,10 @@ class InvoicePdfService {
     );
   }
 
-  pw.Widget _buildCompanyAndInvoiceDetails(InvoiceModel invoice) {
+  pw.Widget _buildCompanyAndInvoiceDetails(
+    InvoiceModel invoice,
+    pw.MemoryImage? logoImage,
+  ) {
     final company = invoice.companySnapshot;
     return pw.Container(
       decoration: const pw.BoxDecoration(
@@ -91,7 +103,7 @@ class InvoicePdfService {
       child: pw.Row(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          // Left: Company Details
+          // Left: Company Details + Logo
           pw.Expanded(
             flex: 5,
             child: pw.Container(
@@ -101,31 +113,47 @@ class InvoicePdfService {
                   right: pw.BorderSide(color: PdfColors.black, width: 1),
                 ),
               ),
-              child: pw.Column(
+              child: pw.Row(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Text(
-                    company.companyName.toUpperCase(),
-                    style: pw.TextStyle(
-                      fontSize: 11,
-                      fontWeight: pw.FontWeight.bold,
+                  if (logoImage != null) ...[
+                    pw.Image(
+                      logoImage,
+                      width: 42,
+                      height: 42,
+                      fit: pw.BoxFit.contain,
+                    ),
+                    pw.SizedBox(width: 8),
+                  ],
+                  pw.Expanded(
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(
+                          company.companyName.toUpperCase(),
+                          style: pw.TextStyle(
+                            fontSize: 11,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
+                        ),
+                        pw.SizedBox(height: 2),
+                        pw.Text(
+                          company.registeredAddress,
+                          style: const pw.TextStyle(fontSize: 8),
+                        ),
+                        pw.SizedBox(height: 3),
+                        pw.Text('GSTIN/UIN: ${company.gstin}',
+                            style: pw.TextStyle(
+                                fontSize: 8, fontWeight: pw.FontWeight.bold)),
+                        pw.Text('State Name: ${company.state}, Code: ${company.stateCode}',
+                            style: const pw.TextStyle(fontSize: 8)),
+                        pw.Text('PAN: ${company.pan}',
+                            style: const pw.TextStyle(fontSize: 8)),
+                        pw.Text('E-Mail: ${company.email}',
+                            style: const pw.TextStyle(fontSize: 8)),
+                      ],
                     ),
                   ),
-                  pw.SizedBox(height: 2),
-                  pw.Text(
-                    company.registeredAddress,
-                    style: const pw.TextStyle(fontSize: 8),
-                  ),
-                  pw.SizedBox(height: 3),
-                  pw.Text('GSTIN/UIN: ${company.gstin}',
-                      style: pw.TextStyle(
-                          fontSize: 8, fontWeight: pw.FontWeight.bold)),
-                  pw.Text('State Name: ${company.state}, Code: ${company.stateCode}',
-                      style: const pw.TextStyle(fontSize: 8)),
-                  pw.Text('PAN: ${company.pan}',
-                      style: const pw.TextStyle(fontSize: 8)),
-                  pw.Text('E-Mail: ${company.email}',
-                      style: const pw.TextStyle(fontSize: 8)),
                 ],
               ),
             ),
@@ -522,7 +550,7 @@ class InvoicePdfService {
             ),
           ),
           pw.Text(
-            IndianCurrencyFormatter.format(val),
+            'Rs. ${IndianCurrencyFormatter.format(val, includeSymbol: false)}',
             style: pw.TextStyle(
               fontSize: fontSize,
               fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
