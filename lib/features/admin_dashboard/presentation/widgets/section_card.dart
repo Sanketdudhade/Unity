@@ -7,6 +7,10 @@ class SectionCard extends StatelessWidget {
   final Widget? trailing;
   final Widget child;
   final EdgeInsetsGeometry padding;
+  final IconData? icon;
+  final Color? iconColor;
+  final int? badgeCount;
+  final Color? badgeColor;
 
   const SectionCard({
     super.key,
@@ -15,67 +19,112 @@ class SectionCard extends StatelessWidget {
     this.trailing,
     required this.child,
     this.padding = const EdgeInsets.all(16),
+    this.icon,
+    this.iconColor,
+    this.badgeCount,
+    this.badgeColor,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final isNarrow = MediaQuery.sizeOf(context).width < 400;
+    final isNarrow = MediaQuery.sizeOf(context).width < 460;
+    final effectiveIconColor = iconColor ?? theme.colorScheme.primary;
+    final effectiveBadgeColor = badgeColor ?? theme.colorScheme.primary;
 
-    Widget headerContent;
-    final titleColumn = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final titleRow = Row(
       children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: isDark ? const Color(0xFFE8EEF7) : const Color(0xFF0F172A),
+        if (icon != null) ...[
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: effectiveIconColor.withValues(alpha: isDark ? 0.2 : 0.12),
+              borderRadius: BorderRadius.circular(7),
+            ),
+            child: Icon(icon, size: 16, color: effectiveIconColor),
+          ),
+          const SizedBox(width: 10),
+        ],
+        Flexible(
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: theme.colorScheme.onSurface,
+              letterSpacing: -0.1,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
-        if (subtitle != null && subtitle!.isNotEmpty) ...[
-          const SizedBox(height: 2),
-          Text(
-            subtitle!,
-            style: TextStyle(
-              fontSize: 12,
-              color: isDark ? const Color(0xFFA6B6CB) : const Color(0xFF64748B),
+        if (badgeCount != null && badgeCount! > 0) ...[
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+            decoration: BoxDecoration(
+              color: effectiveBadgeColor.withValues(alpha: isDark ? 0.24 : 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              '$badgeCount',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: effectiveBadgeColor,
+              ),
             ),
           ),
         ],
       ],
     );
 
-    if (isNarrow && trailing != null) {
-      headerContent = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          titleColumn,
-          const SizedBox(height: 8),
-          trailing!,
+    final titleColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        titleRow,
+        if (subtitle != null && subtitle!.isNotEmpty) ...[
+          const SizedBox(height: 3),
+          Text(
+            subtitle!,
+            style: TextStyle(
+              fontSize: 12,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
         ],
-      );
-    } else {
-      headerContent = Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(child: titleColumn),
-          if (trailing != null) ...[
-            const SizedBox(width: 8),
-            trailing!,
-          ],
-        ],
-      );
-    }
+      ],
+    );
+
+    final headerContent = (isNarrow && trailing != null)
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              titleColumn,
+              const SizedBox(height: 8),
+              trailing!,
+            ],
+          )
+        : Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(child: titleColumn),
+              if (trailing != null) ...[
+                const SizedBox(width: 8),
+                trailing!,
+              ],
+            ],
+          );
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF152235) : Colors.white,
+        color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isDark ? const Color(0xFF304155) : const Color(0xFFE2E8F0),
+          color: theme.colorScheme.outline,
           width: 1,
         ),
       ),
@@ -87,7 +136,7 @@ class SectionCard extends StatelessWidget {
             child: headerContent,
           ),
           Divider(
-            color: isDark ? const Color(0xFF304155) : const Color(0xFFE2E8F0),
+            color: theme.colorScheme.outline,
             height: 1,
           ),
           Padding(

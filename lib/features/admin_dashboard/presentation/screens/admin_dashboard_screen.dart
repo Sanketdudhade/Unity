@@ -2,9 +2,11 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:unity/app/router/route_names.dart';
+import 'package:unity/app/theme/admin_theme_extension.dart';
 import 'package:unity/core/widgets/loading_widget.dart';
-import 'package:unity/features/auth/data/models/app_user_model.dart';
+import 'package:unity/features/admin_dashboard/presentation/providers/admin_dashboard_provider.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/employees/presentation/providers/employee_providers.dart';
 import 'package:unity/features/inventory/data/models/stock_balance_model.dart';
@@ -12,256 +14,134 @@ import 'package:unity/features/inventory/presentation/providers/inventory_provid
 import 'package:unity/features/production/data/models/production_order_model.dart';
 import 'package:unity/features/production/presentation/providers/production_providers.dart';
 import 'package:unity/features/production/presentation/screens/production_details_screen.dart';
-import 'package:unity/features/production/presentation/widgets/multi_operator_selector.dart';
-import 'package:unity/features/tasks/data/models/process_task_model.dart';
 import 'package:unity/features/tasks/presentation/providers/task_providers.dart';
+import '../widgets/assign_stages_modal.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/metric_card.dart';
+import '../widgets/progress_chart.dart';
 import '../widgets/section_card.dart';
 import '../widgets/status_chip.dart';
+import '../widgets/summary_card.dart';
 
 /// Modern Enterprise Admin Dashboard: High-density operational overview.
-/// Replaces oversized empty cards with live manufacturing metrics, active work orders,
-/// low stock alerts, and shop-floor task assignments conforming to Section A5.
-class AdminDashboardScreen extends ConsumerWidget {
+/// Surfaces live manufacturing KPIs, pipeline & stage distribution charts,
+/// active work orders, stage approvals/blockers, stock alerts, and filterable
+/// floor operations strictly derived from existing Firestore subscriptions.
+class AdminDashboardScreen extends ConsumerStatefulWidget {
   const AdminDashboardScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+  ConsumerState<AdminDashboardScreen> createState() =>
+      _AdminDashboardScreenState();
+}
+
+class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
+  final TextEditingController _opsSearchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _opsSearchController.dispose();
+    super.dispose();
+  }
+
+  void _refreshAllFeeds() {
+    ref.invalidate(employeesStreamProvider);
+    ref.invalidate(lowStockBalancesStreamProvider);
+    ref.invalidate(tasksStreamProvider);
+    ref.invalidate(productionOrdersStreamProvider);
+    ref.invalidate(allActiveProcessesStreamProvider);
+    ref.read(adminLastRefreshedProvider.notifier).markRefreshed();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final user = ref.watch(authStateProvider).user;
 
     if (user == null) {
       return const LoadingWidget(message: 'Loading administrator profile...');
     }
 
-    // Existing live data providers
-    final employeeCount = ref.watch(employeeCountProvider);
-    final lowStockCount = ref.watch(lowStockCountProvider);
-    final lowStockBalances = ref.watch(lowStockBalancesStreamProvider).value ?? [];
-    final tasks = ref.watch(tasksStreamProvider).value ?? [];
-    final orders = ref.watch(productionOrdersStreamProvider).value ?? [];
-    final activeStages = ref.watch(allActiveProcessesStreamProvider).value ?? [];
-
-    final activeStagesCount = activeStages.where((s) => s.isInProgress).length;
-    final pendingStagesCount = activeStages.where((s) => s.isAssigned || s.status == 'BLOCKED' || s.status == 'REWORK_REQUIRED').length;
-
-    final activeProcessesCount = activeStagesCount + tasks.where((t) => t.isInProgress).length;
-    final pendingTasksCount = pendingStagesCount + tasks.where((t) => t.isPending || t.isPaused).length;
-
-    // Map active stages to displayable operations for the floor tasks list
-    final stageTasks = activeStages
-        .where((s) => s.isInProgress || s.isAssigned || s.status == 'BLOCKED' || s.isCompleted)
-        .map((s) {
-      final matchingOrder = orders.cast<ProductionOrder?>().firstWhere(
-            (o) => o != null && (o.id == s.orderId || o.orderNumber == s.orderId),
-            orElse: () => null,
-          );
-      final orderLabel = matchingOrder?.orderNumber ?? (s.orderId.isNotEmpty ? s.orderId : 'WO-ACTIVE');
-
-      String mappedStatus = 'pending';
-      if (s.isInProgress) {
-        mappedStatus = 'in_progress';
-      } else if (s.isCompleted) {
-        mappedStatus = 'completed';
-      } else if (s.status == 'BLOCKED' || s.status == 'REWORK_REQUIRED') {
-        mappedStatus = 'paused';
-      }
-
-      return ProcessTask(
-        id: s.id,
-        title: 'Step ${s.sequence}: ${s.name}',
-        stage: s.name,
-        workOrder: orderLabel,
-        assignedToUid: s.assignedEmployeeUid,
-        assignedToName: s.assignedOperatorsDisplay,
-        status: mappedStatus,
-        priority: 'normal',
-        scheduledDate: s.dueAt,
-        notes: s.notes,
-      );
-    }).toList();
-
-    final allDisplayTasks = [...stageTasks, ...tasks];
-
-    // Filter in-flight production orders
-    final activeOrders = orders.where((o) => o.isInProduction || o.isScheduled).toList();
-    final inProdCount = orders.where((o) => o.isInProduction).length;
-    final schedCount = orders.where((o) => o.isScheduled).length;
-    final compCount = orders.where((o) => o.isCompleted).length;
-    final onHoldCount = orders.where((o) => o.isOnHold).length;
+    final summary = ref.watch(adminDashboardSummaryProvider);
+    final filteredOps = ref.watch(filteredAdminOperationsProvider);
+    final selectedOpFilter = ref.watch(adminOperationFilterProvider);
+    final lastRefreshed = ref.watch(adminLastRefreshedProvider);
 
     return RefreshIndicator(
-      onRefresh: () async {
-        ref.invalidate(tasksStreamProvider);
-        ref.invalidate(allActiveProcessesStreamProvider);
-        ref.invalidate(productionOrdersStreamProvider);
-        ref.invalidate(lowStockBalancesStreamProvider);
-        ref.invalidate(employeeCountProvider);
-      },
+      onRefresh: () async => _refreshAllFeeds(),
       child: LayoutBuilder(
         builder: (context, screenConstraints) {
-          final isMobile = screenConstraints.maxWidth < 600;
+          final width = screenConstraints.maxWidth;
+          final isMobile = width < 600;
+          final horizontalPad = width >= 1024 ? 24.0 : (isMobile ? 12.0 : 20.0);
 
           return SingleChildScrollView(
-            padding: EdgeInsets.all(isMobile ? 12 : 24),
+            padding: EdgeInsets.all(horizontalPad),
             physics: const AlwaysScrollableScrollPhysics(),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // -------------------------------------------------------------
-                // SECTION 1: COMPACT CONTEXT HEADER (Responsive)
+                // SECTION 1: COMPACT OPERATIONS COMMAND HEADER
                 // -------------------------------------------------------------
-                Builder(
-                  builder: (context) {
-                    final titleBlock = Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 8,
-                          runSpacing: 4,
-                          children: [
-                            Text(
-                              'Welcome back, ${user.fullName}',
-                              style: TextStyle(
-                                fontSize: isMobile ? 19 : 22,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.3,
-                                color: isDark ? const Color(0xFFE8EEF7) : const Color(0xFF0F172A),
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF0F766E).withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: const Text(
-                                'LIVE OPERATIONS',
-                                style: TextStyle(
-                                  color: Color(0xFF0F766E),
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Real-time production tracking, safety stock levels, and personnel operations.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: isDark ? const Color(0xFFA6B6CB) : const Color(0xFF64748B),
-                          ),
-                        ),
-                      ],
-                    );
+                _buildCommandHeader(
+                  context: context,
+                  userFullName: user.fullName,
+                  summary: summary,
+                  lastRefreshed: lastRefreshed,
+                  isCompactHeader: width < 860,
+                  isMobile: isMobile,
+                ),
 
-                    final actionsBlock = Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton.icon(
-                          icon: const Icon(Icons.refresh_rounded, size: 16),
-                          label: const Text('Refresh Feed'),
-                          style: OutlinedButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          onPressed: () {
-                            ref.invalidate(tasksStreamProvider);
-                            ref.invalidate(productionOrdersStreamProvider);
-                            ref.invalidate(lowStockBalancesStreamProvider);
-                          },
-                        ),
-                        ElevatedButton.icon(
-                          icon: const Icon(Icons.add_rounded, size: 18),
-                          label: const Text('Launch Work Order'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF0F766E),
-                            foregroundColor: Colors.white,
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          onPressed: () => context.push(RouteNames.adminProduction),
-                        ),
-                      ],
-                    );
+                if (summary.hasError) ...[
+                  const SizedBox(height: 16),
+                  _buildSyncErrorBanner(context, summary),
+                ],
 
-                    if (isMobile) {
+                const SizedBox(height: 20),
+
+                // -------------------------------------------------------------
+                // SECTION 2: 4 LIVE KPI TILES (Responsive without fixed aspect)
+                // -------------------------------------------------------------
+                _buildKpiGrid(context, summary),
+
+                const SizedBox(height: 20),
+
+                // -------------------------------------------------------------
+                // SECTION 3: PRODUCTION VISIBILITY (Pipeline & Stage Charts)
+                // -------------------------------------------------------------
+                _buildProductionVisibilitySection(context, summary),
+
+                const SizedBox(height: 20),
+
+                // -------------------------------------------------------------
+                // SECTION 4: ACTION-REQUIRED ZONE (2/3 Orders, 1/3 Alerts)
+                // -------------------------------------------------------------
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isWide = constraints.maxWidth >= 960;
+
+                    if (!isWide) {
                       return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          titleBlock,
-                          const SizedBox(height: 12),
-                          actionsBlock,
+                          _buildActiveWorkOrdersSection(context, summary),
+                          const SizedBox(height: 20),
+                          _buildAlertsColumn(context, summary),
                         ],
                       );
                     }
 
                     return Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(child: titleBlock),
-                        const SizedBox(width: 16),
-                        actionsBlock,
-                      ],
-                    );
-                  },
-                ),
-
-                const SizedBox(height: 20),
-
-                // -------------------------------------------------------------
-                // SECTION 2: LIVE KPI TILES (Real data, tabular figures)
-                // -------------------------------------------------------------
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final isWide = constraints.maxWidth >= 900;
-                    final isMedium = constraints.maxWidth >= 550 && constraints.maxWidth < 900;
-
-                    return GridView.count(
-                      crossAxisCount: isWide ? 4 : (isMedium ? 2 : 1),
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      childAspectRatio: isWide ? 1.75 : (isMedium ? 1.85 : 2.1),
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      children: [
-                        MetricCard(
-                          title: 'Total Personnel',
-                          value: '$employeeCount',
-                          subtitle: 'Active roster & station roles',
-                          icon: Icons.people_outline_rounded,
-                          accentColor: const Color(0xFF0F766E),
-                          onTap: () => context.push(RouteNames.adminEmployees),
+                        Expanded(
+                          flex: 64,
+                          child:
+                              _buildActiveWorkOrdersSection(context, summary),
                         ),
-                        MetricCard(
-                          title: 'Active Processes',
-                          value: '$activeProcessesCount',
-                          subtitle: activeProcessesCount > 0 ? '$activeProcessesCount running on floor' : 'Stations idle',
-                          icon: Icons.precision_manufacturing_rounded,
-                          accentColor: const Color(0xFF1D4ED8),
-                          onTap: () => context.push(RouteNames.adminProduction),
-                        ),
-                        MetricCard(
-                          title: 'Pending Tasks',
-                          value: '$pendingTasksCount',
-                          subtitle: pendingTasksCount > 0 ? 'Awaiting technician action' : 'All tasks cleared',
-                          icon: Icons.assignment_outlined,
-                          accentColor: const Color(0xFFB45309),
-                          onTap: () => context.push(RouteNames.adminProduction),
-                        ),
-                        MetricCard(
-                          title: 'Low Stock Alerts',
-                          value: '$lowStockCount',
-                          subtitle: lowStockCount > 0 ? '$lowStockCount items below safety minimum' : 'All materials optimal',
-                          icon: Icons.warning_amber_rounded,
-                          accentColor: lowStockCount > 0 ? const Color(0xFFB91C1C) : const Color(0xFF15803D),
-                          onTap: () => context.push(RouteNames.adminInventory),
+                        const SizedBox(width: 20),
+                        Expanded(
+                          flex: 36,
+                          child: _buildAlertsColumn(context, summary),
                         ),
                       ],
                     );
@@ -271,907 +151,1841 @@ class AdminDashboardScreen extends ConsumerWidget {
                 const SizedBox(height: 20),
 
                 // -------------------------------------------------------------
-                // SECTION 4: PRODUCTION STATUS DISTRIBUTION PILLS
+                // SECTION 5: FILTERABLE FLOOR OPERATIONS & TASKS
                 // -------------------------------------------------------------
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF152235) : Colors.white,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: isDark ? const Color(0xFF304155) : const Color(0xFFE2E8F0),
-                    ),
-                  ),
-                  child: Builder(
-                    builder: (context) {
-                      final pills = Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          _StatusCountPill(
-                            label: 'In Production',
-                            count: inProdCount,
-                            color: const Color(0xFF1D4ED8),
-                            icon: Icons.precision_manufacturing_rounded,
-                          ),
-                          _StatusCountPill(
-                            label: 'Scheduled',
-                            count: schedCount,
-                            color: const Color(0xFFB45309),
-                            icon: Icons.schedule_rounded,
-                          ),
-                          _StatusCountPill(
-                            label: 'Completed',
-                            count: compCount,
-                            color: const Color(0xFF15803D),
-                            icon: Icons.check_circle_rounded,
-                          ),
-                          if (onHoldCount > 0)
-                            _StatusCountPill(
-                              label: 'On Hold',
-                              count: onHoldCount,
-                              color: const Color(0xFFB91C1C),
-                              icon: Icons.pause_circle_rounded,
-                            ),
-                        ],
-                      );
-
-                      if (isMobile) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Order Pipeline Status:',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: isDark ? const Color(0xFFE8EEF7) : const Color(0xFF0F172A),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            pills,
-                          ],
-                        );
-                      }
-
-                      return Row(
-                        children: [
-                          Text(
-                            'Order Pipeline Status:',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: isDark ? const Color(0xFFE8EEF7) : const Color(0xFF0F172A),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(child: pills),
-                        ],
-                      );
-                    },
-                  ),
+                _buildFloorOperationsSection(
+                  context: context,
+                  summary: summary,
+                  filteredOps: filteredOps,
+                  selectedFilter: selectedOpFilter,
+                  screenWidth: width,
                 ),
 
-            const SizedBox(height: 24),
+                const SizedBox(height: 32),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
 
-            // -------------------------------------------------------------
-            // SECTION 3: ACTION-REQUIRED ZONE (2/3 Work Orders, 1/3 Alerts)
-            // -------------------------------------------------------------
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final isWide = constraints.maxWidth >= 960;
+  Widget _buildCommandHeader({
+    required BuildContext context,
+    required String userFullName,
+    required AdminDashboardSummary summary,
+    required DateTime lastRefreshed,
+    required bool isCompactHeader,
+    required bool isMobile,
+  }) {
+    final theme = Theme.of(context);
+    final tokens = context.adminTokens;
+    final formattedTime = DateFormat('HH:mm').format(lastRefreshed);
 
-                if (!isWide) {
-                  return Column(
-                    children: [
-                      _buildActiveWorkOrdersSection(context, ref, activeOrders),
-                      const SizedBox(height: 24),
-                      _buildUrgentStockAlertsSection(context, lowStockBalances),
-                    ],
+    final (Color syncColor, String syncLabel, IconData syncIcon) =
+        summary.hasError
+            ? (tokens.danger, 'SYNC ISSUE', Icons.error_outline_rounded)
+            : (summary.isInitialLoading || summary.isSyncing)
+                ? (tokens.warning, 'SYNCING...', Icons.sync_rounded)
+                : (
+                    tokens.success,
+                    'LIVE SYNC • $formattedTime',
+                    Icons.circle
                   );
-                }
 
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Left 2/3: Active Work Orders & Progress
-                    Expanded(
-                      flex: 65,
-                      child: _buildActiveWorkOrdersSection(context, ref, activeOrders),
-                    ),
-                    const SizedBox(width: 20),
-                    // Right 1/3: Low Stock Alerts
-                    Expanded(
-                      flex: 35,
-                      child: _buildUrgentStockAlertsSection(context, lowStockBalances),
-                    ),
-                  ],
-                );
-              },
-            ),
-
-            const SizedBox(height: 24),
-
-            // -------------------------------------------------------------
-            // SECTION 5: RECENT PROCESS UPDATES & FLOOR TASKS
-            // -------------------------------------------------------------
-            SectionCard(
-              title: 'Floor Operations & Recent Tasks',
-              subtitle: 'Active assignments distributed across manufacturing workstations',
-              trailing: TextButton.icon(
-                icon: const Icon(Icons.arrow_forward_rounded, size: 14),
-                label: const Text('View All in Production'),
-                onPressed: () => context.push(RouteNames.adminProduction),
+    final titleBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          runSpacing: 6,
+          children: [
+            Text(
+              'Welcome back, $userFullName',
+              style: TextStyle(
+                fontSize: isMobile ? 20 : 24,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.4,
+                color: theme.colorScheme.onSurface,
               ),
-              child: allDisplayTasks.isEmpty
-                  ? const EmptyStateWidget(
-                      icon: Icons.assignment_outlined,
-                      title: 'No operations currently dispatched',
-                      description: 'Launch a work order in Production to assign 17-stage manufacturing tasks.',
-                    )
-                  : ListView.separated(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: allDisplayTasks.take(6).length,
-                      separatorBuilder: (_, _) => Divider(
-                        color: isDark ? const Color(0xFF304155) : const Color(0xFFF1F5F9),
-                        height: 16,
-                      ),
-                      itemBuilder: (context, index) {
-                        final task = allDisplayTasks[index];
-                        return _buildTaskRow(context, task, isDark);
-                      },
-                    ),
             ),
-
-            const SizedBox(height: 40),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: syncColor.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: syncColor.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    syncIcon,
+                    size: syncIcon == Icons.circle ? 7 : 12,
+                    color: syncColor,
+                  ),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      syncLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: syncColor,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
+        const SizedBox(height: 4),
+        Text(
+          'Real-time work orders, stage approvals, safety stock levels, and personnel operations.',
+          style: TextStyle(
+            fontSize: 12.5,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+
+    final actionsBlock = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        OutlinedButton.icon(
+          icon: const Icon(Icons.refresh_rounded, size: 16),
+          label: const Text('Refresh'),
+          style: OutlinedButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          ),
+          onPressed: _refreshAllFeeds,
+        ),
+        ElevatedButton.icon(
+          icon: const Icon(Icons.add_rounded, size: 18),
+          label: const Text('Launch Work Order'),
+          style: ElevatedButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          ),
+          onPressed: () => context.push(RouteNames.adminProduction),
+        ),
+      ],
+    );
+
+    if (isCompactHeader) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          titleBlock,
+          const SizedBox(height: 12),
+          actionsBlock,
+        ],
       );
-    },
-  ),
-);
+    }
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(child: titleBlock),
+        const SizedBox(width: 16),
+        actionsBlock,
+      ],
+    );
+  }
+
+  Widget _buildSyncErrorBanner(
+    BuildContext context,
+    AdminDashboardSummary summary,
+  ) {
+    final tokens = context.adminTokens;
+    final theme = Theme.of(context);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: tokens.danger.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: tokens.danger.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off_rounded, color: tokens.danger, size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Some live streams could not sync',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  summary.errorMessages.first,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          TextButton.icon(
+            onPressed: _refreshAllFeeds,
+            icon: Icon(Icons.refresh_rounded, size: 16, color: tokens.danger),
+            label: Text(
+              'Retry',
+              style: TextStyle(
+                color: tokens.danger,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildKpiGrid(BuildContext context, AdminDashboardSummary summary) {
+    final theme = Theme.of(context);
+    final tokens = context.adminTokens;
+
+    final cards = [
+      MetricCard(
+        title: 'Total Personnel',
+        value: '${summary.totalEmployees}',
+        subtitle: summary.totalEmployees > 0
+            ? '${summary.operatorCount} operators • ${summary.adminCount} admins'
+            : 'No team members registered',
+        badgeText: summary.activeEmployeesCount > 0
+            ? '${summary.activeEmployeesCount} Active'
+            : null,
+        badgeColor: tokens.success,
+        icon: Icons.people_outline_rounded,
+        accentColor: theme.colorScheme.primary,
+        isLoading: summary.isInitialLoading,
+        onTap: () => context.push(RouteNames.adminEmployees),
+      ),
+      MetricCard(
+        title: 'Active Processes',
+        value: '${summary.activeProcessesCount}',
+        subtitle: summary.activeProcessesCount > 0
+            ? '${summary.inProductionOrdersCount} orders in production'
+            : 'Stations currently idle',
+        badgeText: summary.stagePendingApprovalCount > 0
+            ? '${summary.stagePendingApprovalCount} Approvals'
+            : null,
+        badgeColor: tokens.warning,
+        icon: Icons.precision_manufacturing_rounded,
+        accentColor: tokens.info,
+        isLoading: summary.isInitialLoading,
+        onTap: () => context.push(RouteNames.adminProduction),
+      ),
+      MetricCard(
+        title: 'Pending Tasks',
+        value: '${summary.pendingTasksCount}',
+        subtitle: summary.pendingTasksCount > 0
+            ? 'Awaiting technician action'
+            : 'All floor tasks cleared',
+        badgeText: summary.stageBlockedOrReworkCount > 0
+            ? '${summary.stageBlockedOrReworkCount} Blocked'
+            : null,
+        badgeColor: tokens.danger,
+        icon: Icons.assignment_outlined,
+        accentColor: tokens.warning,
+        isLoading: summary.isInitialLoading,
+        onTap: () => context.push(RouteNames.adminProduction),
+      ),
+      MetricCard(
+        title: 'Low Stock Alerts',
+        value: '${summary.lowStockCount}',
+        subtitle: summary.lowStockCount > 0
+            ? '${summary.lowStockCount} items below safety minimum'
+            : 'All materials optimal',
+        badgeText: summary.outOfStockCount > 0
+            ? '${summary.outOfStockCount} Out of Stock'
+            : null,
+        badgeColor: tokens.danger,
+        icon: Icons.warning_amber_rounded,
+        accentColor:
+            summary.lowStockCount > 0 ? tokens.danger : tokens.success,
+        isLoading: summary.isInitialLoading,
+        onTap: () => context.push(RouteNames.adminInventory),
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        if (w >= 960) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (int i = 0; i < cards.length; i++) ...[
+                Expanded(child: cards[i]),
+                if (i < cards.length - 1) const SizedBox(width: 12),
+              ],
+            ],
+          );
+        }
+
+        if (w >= 540) {
+          return Column(
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: cards[0]),
+                  const SizedBox(width: 12),
+                  Expanded(child: cards[1]),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: cards[2]),
+                  const SizedBox(width: 12),
+                  Expanded(child: cards[3]),
+                ],
+              ),
+            ],
+          );
+        }
+
+        return Column(
+          children: [
+            for (int i = 0; i < cards.length; i++) ...[
+              cards[i],
+              if (i < cards.length - 1) const SizedBox(height: 10),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildProductionVisibilitySection(
+    BuildContext context,
+    AdminDashboardSummary summary,
+  ) {
+    final tokens = context.adminTokens;
+    final theme = Theme.of(context);
+    final avgPct = (summary.avgActiveOrderProgress * 100).round();
+
+    final orderPipelineCard = SectionCard(
+      title: 'Order Pipeline Breakdown',
+      subtitle: summary.totalOrdersCount > 0
+          ? '${summary.totalOrdersCount} total orders • $avgPct% avg active batch progress'
+          : 'No work orders created yet',
+      icon: Icons.bar_chart_rounded,
+      iconColor: theme.colorScheme.primary,
+      trailing: TextButton(
+        onPressed: () => context.push(RouteNames.adminProduction),
+        child: const Text('Production'),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ProductionProgressChart(
+            emptyMessage:
+                'Launch a work order to track in-production, scheduled, and completed batches.',
+            segments: [
+              ProgressChartSegment(
+                label: 'In Production',
+                count: summary.inProductionOrdersCount,
+                color: tokens.info,
+              ),
+              ProgressChartSegment(
+                label: 'Scheduled',
+                count: summary.scheduledOrdersCount,
+                color: tokens.warning,
+              ),
+              ProgressChartSegment(
+                label: 'Completed',
+                count: summary.completedOrdersCount,
+                color: tokens.success,
+              ),
+              ProgressChartSegment(
+                label: 'On Hold',
+                count: summary.onHoldOrdersCount,
+                color: tokens.danger,
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final stack = constraints.maxWidth < 380;
+              final overdueTile = SummaryCard(
+                label: 'Schedule Health',
+                value: summary.overdueOrdersCount > 0
+                    ? '${summary.overdueOrdersCount} Overdue'
+                    : 'On Track',
+                helper: summary.overdueOrdersCount > 0 ? 'Past due' : null,
+                icon: summary.overdueOrdersCount > 0
+                    ? Icons.event_busy_rounded
+                    : Icons.event_available_rounded,
+                color: summary.overdueOrdersCount > 0
+                    ? tokens.danger
+                    : tokens.success,
+                onTap: () => context.push(RouteNames.adminProduction),
+              );
+              final workflowTile = SummaryCard(
+                label: 'Workflow Mix',
+                value:
+                    '${summary.cuttingOrdersCount} / ${summary.nonCuttingOrdersCount}',
+                helper: 'Cut / Non-Cut',
+                icon: Icons.alt_route_rounded,
+                color: theme.colorScheme.primary,
+                onTap: () => context.push(RouteNames.adminProduction),
+              );
+
+              if (stack) {
+                return Column(
+                  children: [
+                    overdueTile,
+                    const SizedBox(height: 8),
+                    workflowTile,
+                  ],
+                );
+              }
+
+              return Row(
+                children: [
+                  Expanded(child: overdueTile),
+                  const SizedBox(width: 10),
+                  Expanded(child: workflowTile),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+
+    final stageExecutionCard = SectionCard(
+      title: 'Floor Stage Execution',
+      subtitle: summary.totalActiveStagesCount > 0
+          ? '${summary.totalActiveStagesCount} stages across non-completed orders'
+          : 'No active stage snapshots loaded',
+      icon: Icons.layers_outlined,
+      iconColor: tokens.info,
+      badgeCount: summary.stagePendingApprovalCount +
+          summary.stageBlockedOrReworkCount,
+      badgeColor: summary.stageBlockedOrReworkCount > 0
+          ? tokens.danger
+          : tokens.warning,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ProductionProgressChart(
+            emptyMessage:
+                'No active manufacturing stages found for open work orders.',
+            showZeroSegments: false,
+            segments: [
+              ProgressChartSegment(
+                label: 'In Progress',
+                count: summary.stageInProgressCount,
+                color: tokens.info,
+              ),
+              ProgressChartSegment(
+                label: 'Needs Approval',
+                count: summary.stagePendingApprovalCount,
+                color: tokens.warning,
+              ),
+              ProgressChartSegment(
+                label: 'Assigned',
+                count: summary.stageAssignedCount,
+                color: theme.colorScheme.primary,
+              ),
+              ProgressChartSegment(
+                label: 'Blocked / Rework',
+                count: summary.stageBlockedOrReworkCount,
+                color: tokens.danger,
+              ),
+              ProgressChartSegment(
+                label: 'Completed',
+                count: summary.stageCompletedCount,
+                color: tokens.success,
+              ),
+              ProgressChartSegment(
+                label: 'Not Started',
+                count: summary.stageNotStartedCount,
+                color: const Color(0xFF94A3B8),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final stack = constraints.maxWidth < 380;
+              final approvalTile = SummaryCard(
+                label: 'Stage Approvals',
+                value: '${summary.stagePendingApprovalCount}',
+                helper: summary.stagePendingApprovalCount > 0
+                    ? 'Ready for sign-off'
+                    : 'Queue clear',
+                icon: Icons.approval_rounded,
+                color: summary.stagePendingApprovalCount > 0
+                    ? tokens.warning
+                    : tokens.success,
+                onTap: () => ref
+                    .read(adminOperationFilterProvider.notifier)
+                    .setFilter(AdminOperationFilter.pendingApproval),
+              );
+              final blockedTile = SummaryCard(
+                label: 'Blocked / Rework',
+                value: '${summary.stageBlockedOrReworkCount}',
+                helper: summary.stageBlockedOrReworkCount > 0
+                    ? 'Needs attention'
+                    : 'Zero blockers',
+                icon: Icons.report_problem_outlined,
+                color: summary.stageBlockedOrReworkCount > 0
+                    ? tokens.danger
+                    : tokens.success,
+                onTap: () => ref
+                    .read(adminOperationFilterProvider.notifier)
+                    .setFilter(AdminOperationFilter.blocked),
+              );
+
+              if (stack) {
+                return Column(
+                  children: [
+                    approvalTile,
+                    const SizedBox(height: 8),
+                    blockedTile,
+                  ],
+                );
+              }
+
+              return Row(
+                children: [
+                  Expanded(child: approvalTile),
+                  const SizedBox(width: 10),
+                  Expanded(child: blockedTile),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 960) {
+          return Column(
+            children: [
+              orderPipelineCard,
+              const SizedBox(height: 16),
+              stageExecutionCard,
+            ],
+          );
+        }
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: orderPipelineCard),
+            const SizedBox(width: 20),
+            Expanded(child: stageExecutionCard),
+          ],
+        );
+      },
+    );
   }
 
   Widget _buildActiveWorkOrdersSection(
     BuildContext context,
-    WidgetRef ref,
-    List<ProductionOrder> activeOrders,
+    AdminDashboardSummary summary,
   ) {
+    final activeOrders = summary.activeOrders;
+
     return SectionCard(
       title: 'In-Flight Work Orders & Batches',
-      subtitle: '${activeOrders.length} active production orders currently in execution',
+      subtitle:
+          '${activeOrders.length} active production orders prioritized by due date & urgency',
+      icon: Icons.precision_manufacturing_outlined,
+      badgeCount: activeOrders.length,
       trailing: TextButton.icon(
         icon: const Icon(Icons.arrow_forward_rounded, size: 14),
         label: const Text('All Orders'),
         onPressed: () => context.push(RouteNames.adminProduction),
       ),
-      child: activeOrders.isEmpty
-          ? const EmptyStateWidget(
-              icon: Icons.inventory_2_outlined,
-              title: 'No active production orders',
-              description: 'All work orders are completed or none have been launched yet.',
+      child: summary.isInitialLoading
+          ? ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 140),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: LoadingWidget(message: 'Loading active work orders...'),
+              ),
             )
-          : ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: activeOrders.take(5).length,
-              separatorBuilder: (_, _) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                final order = activeOrders[index];
-                return _buildOrderCard(context, ref, order);
-              },
-            ),
+          : activeOrders.isEmpty
+              ? EmptyStateWidget(
+                  icon: Icons.inventory_2_outlined,
+                  title: 'No active production orders',
+                  description:
+                      'All work orders are completed or none have been launched yet.',
+                  action: ElevatedButton.icon(
+                    onPressed: () => context.push(RouteNames.adminProduction),
+                    icon: const Icon(Icons.add_rounded, size: 16),
+                    label: const Text('Launch Work Order'),
+                  ),
+                )
+              : ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: min(5, activeOrders.length),
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final order = activeOrders[index];
+                    return _buildOrderCard(
+                      context,
+                      order,
+                      summary.orderStageSummaries[order.id],
+                    );
+                  },
+                ),
     );
   }
 
-  void _showAssignStagesModal(BuildContext context, WidgetRef ref, ProductionOrder order) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!context.mounted) return;
+  Widget _buildOrderCard(
+    BuildContext context,
+    ProductionOrder order,
+    AdminOrderStageSummary? stageSummary,
+  ) {
+    final theme = Theme.of(context);
+    final tokens = context.adminTokens;
+    final isDark = theme.brightness == Brightness.dark;
+    final progressRatio = order.progressPercentage.clamp(0.0, 1.0);
+    final progressPct = (progressRatio * 100).round();
+    final now = DateTime.now();
+    final isOverdue =
+        order.dueDate != null && !order.isCompleted && order.dueDate!.isBefore(now);
+    final isElevatedPriority = order.priority.toLowerCase() == 'urgent' ||
+        order.priority.toLowerCase() == 'high';
 
-      final messenger = ScaffoldMessenger.of(context);
-      final theme = Theme.of(context);
-      final isDark = theme.brightness == Brightness.dark;
-      final orgId = ref.read(authStateProvider).user?.organizationId ?? '';
-
-      final screenWidth = MediaQuery.sizeOf(context).width;
-      final screenHeight = MediaQuery.sizeOf(context).height;
-
-      showDialog(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setDialogState) => AlertDialog(
-            backgroundColor: theme.colorScheme.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-              side: BorderSide(color: theme.colorScheme.outline),
+    return Material(
+      color: isDark
+          ? const Color(0xFF1C2B41).withValues(alpha: 0.48)
+          : const Color(0xFFF8FAFC),
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (context) => ProductionDetailsScreen(order: order),
             ),
-            titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            actionsPadding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-            title: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF132A26) : const Color(0xFFCCFBF1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(Icons.assignment_ind_rounded, color: isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0F766E), size: 22),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Assign Stages to Employees',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                      Text(
-                        '${order.orderNumber} • ${order.productName}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            content: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: min(580.0, screenWidth - 32),
-              ),
-              child: SizedBox(
-                width: double.maxFinite,
-                child: Consumer(
-                builder: (context, ref, _) {
-                  final processesAsync = ref.watch(orderProcessesStreamProvider(order.id));
-                  final employeesAsync = ref.watch(employeesStreamProvider);
-
-                  if (processesAsync.isLoading || employeesAsync.isLoading) {
-                    return const SizedBox(
-                      height: 200,
-                      child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-                    );
-                  }
-
-                  if (processesAsync.hasError) {
-                    return Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Text('Error loading stages: ${processesAsync.error}',
-                          style: const TextStyle(color: Colors.red, fontSize: 13)),
-                    );
-                  }
-
-                  final processes = processesAsync.value ?? [];
-                  final employees = employeesAsync.value ?? [];
-                  final activeEmployees = employees.where((e) => e.isActive).toList();
-
-                  // Deduplicate active employees by uid to avoid duplicate DropdownMenuItems
-                  final uniqueEmployees = <String, AppUserModel>{};
-                  for (final emp in activeEmployees) {
-                    if (emp.uid.isNotEmpty) {
-                      uniqueEmployees[emp.uid] = emp;
-                    }
-                  }
-
-                  if (processes.isEmpty) {
-                    return Container(
-                      padding: const EdgeInsets.all(24),
-                      alignment: Alignment.center,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.layers_clear_outlined, size: 36, color: theme.colorScheme.onSurfaceVariant),
-                          const SizedBox(height: 8),
-                          Text(
-                            'No stages snapshotted for this work order yet.',
-                            style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13),
-                          ),
-                          const SizedBox(height: 14),
-                          ElevatedButton.icon(
-                            onPressed: () async {
-                              try {
-                                await ref.read(productionRepositoryProvider).initializeStagesForOrder(
-                                      orgId: orgId,
-                                      orderId: order.id,
-                                    );
-                                messenger.showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Initialized default 17 manufacturing stages for order.'),
-                                    backgroundColor: Color(0xFF0F766E),
-                                  ),
-                                );
-                              } catch (e) {
-                                messenger.showSnackBar(
-                                  SnackBar(content: Text('Failed to initialize: $e'), backgroundColor: Colors.red),
-                                );
-                              }
-                            },
-                            icon: const Icon(Icons.playlist_add_check_rounded, size: 16),
-                            label: const Text('Initialize 17 Stages Now'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF0F766E),
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF132A26).withValues(alpha: 0.5) : const Color(0xFFF0FDFA),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(Icons.info_outline_rounded, size: 16, color: isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0F766E)),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Assign shop-floor technicians to each stage. Once assigned, employees can view the stage on their dashboard and update working status.',
-                                style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Sequential Stages (${processes.length})',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        height: min(380.0, screenHeight * 0.45),
-                        child: ListView.separated(
-                          itemCount: processes.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
-                            final proc = processes[index];
-                            final hasAssigned = proc.hasAssignedOperator;
-
-                            return Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF131D31) : const Color(0xFFF8FAFC),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: hasAssigned
-                                      ? (isDark ? const Color(0xFF2DD4BF).withValues(alpha: 0.4) : const Color(0xFF0F766E).withValues(alpha: 0.4))
-                                      : theme.colorScheme.outline,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                        decoration: BoxDecoration(
-                                          color: isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0F766E),
-                                          borderRadius: BorderRadius.circular(4),
-                                        ),
-                                        child: Text(
-                                          'Step ${proc.sequence}',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700,
-                                            color: isDark ? const Color(0xFF042F2E) : Colors.white,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          proc.name,
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                            color: theme.colorScheme.onSurface,
-                                          ),
-                                        ),
-                                      ),
-                                      StatusChip(
-                                        label: proc.status.replaceAll('_', ' '),
-                                        variant: proc.isCompleted
-                                            ? StatusVariant.success
-                                            : (proc.isInProgress ? StatusVariant.info : StatusVariant.neutral),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  MultiOperatorPickerField(
-                                    employees: uniqueEmployees.values.toList(),
-                                    selectedUids: proc.resolvedAssignedUids,
-                                    fallbackDisplayName: proc.assignedOperatorsDisplay,
-                                    labelText: 'Assigned Operators',
-                                    dialogTitle: 'Step ${proc.sequence}: ${proc.name}',
-                                    onApply: (uids, names) async {
-                                      try {
-                                        await ref.read(productionRepositoryProvider).assignEmployeeToProcess(
-                                              orgId: orgId,
-                                              orderId: order.id,
-                                              processId: proc.id,
-                                              employeeUids: uids,
-                                              employeeNames: names,
-                                            );
-                                        messenger.showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              uids.isNotEmpty
-                                                  ? 'Step ${proc.sequence} (${proc.name}) assigned to ${names.join(", ")}'
-                                                  : 'Step ${proc.sequence} marked Unassigned',
-                                            ),
-                                            backgroundColor: const Color(0xFF0F766E),
-                                            behavior: SnackBarBehavior.floating,
-                                          ),
-                                        );
-                                      } catch (e) {
-                                        messenger.showSnackBar(
-                                          SnackBar(
-                                            content: Text('Failed to assign: $e'),
-                                            backgroundColor: Colors.red,
-                                          ),
-                                        );
-                                        rethrow;
-                                      }
-                                    },
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
+          );
+        },
+        hoverColor: theme.colorScheme.primary.withValues(alpha: 0.04),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isOverdue
+                  ? tokens.danger.withValues(alpha: 0.5)
+                  : theme.colorScheme.outline,
             ),
           ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Done'),
-              ),
-              ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => ProductionDetailsScreen(order: order),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Top row: status, order number, badges, quantity
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      StatusChip.fromStatus(order.status),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tokens.primarySoft,
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                        child: Text(
+                          order.orderNumber,
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            fontWeight: FontWeight.w700,
+                            fontSize: 11.5,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                      if (isElevatedPriority)
+                        StatusChip.fromStatus(order.priority),
+                      if (isOverdue)
+                        const StatusChip(
+                          label: 'OVERDUE',
+                          variant: StatusVariant.error,
+                          icon: Icons.event_busy_rounded,
+                        ),
+                    ],
+                  ),
+                  Text(
+                    '${order.completedQuantity.toStringAsFixed(0)} / ${order.targetQuantity.toStringAsFixed(0)} ${order.unit}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12.5,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: theme.colorScheme.onSurface,
                     ),
-                  );
-                },
-                icon: const Icon(Icons.arrow_forward_rounded, size: 14),
-                label: const Text('Open 17 Stages Details'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0F766E),
-                  foregroundColor: isDark ? const Color(0xFF042F2E) : Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+
+              // Product Name
+              Text(
+                order.productName,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.onSurface,
                 ),
+              ),
+
+              // Metadata row: customer, workflow type, due date, stage rollup
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.alt_route_rounded,
+                        size: 13,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          order.isCutting ? 'Cutting' : 'Non-Cutting',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (order.customerName.isNotEmpty)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.business_outlined,
+                          size: 13,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            order.customerName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  if (order.dueDate != null)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.event_outlined,
+                          size: 13,
+                          color: isOverdue
+                              ? tokens.danger
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            'Due ${DateFormat('dd MMM').format(order.dueDate!)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight:
+                                  isOverdue ? FontWeight.w700 : FontWeight.w500,
+                              color: isOverdue
+                                  ? tokens.danger
+                                  : theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  if (stageSummary != null && stageSummary.totalStages > 0)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.checklist_rounded,
+                          size: 13,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            '${stageSummary.completedStages}/${stageSummary.totalStages} stages done',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+
+              const SizedBox(height: 10),
+
+              // Progress Bar (fixed 0.0–1.0 scale)
+              Row(
+                children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: progressRatio,
+                        backgroundColor: isDark
+                            ? const Color(0xFF304155)
+                            : const Color(0xFFE2E8F0),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          order.isOnHold
+                              ? tokens.danger
+                              : (order.isInProduction
+                                  ? theme.colorScheme.primary
+                                  : tokens.warning),
+                        ),
+                        minHeight: 7,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    '$progressPct%',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 10),
+
+              // Actions
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        AssignStagesModal.show(context, ref, order),
+                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 14),
+                    label: const Text('Assign Stages'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      textStyle: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (context) =>
+                              ProductionDetailsScreen(order: order),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.arrow_forward_rounded, size: 14),
+                    label: const Text('Stage Details'),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      textStyle: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
         ),
-      );
-    });
+      ),
+    );
   }
 
-  Widget _buildOrderCard(BuildContext context, WidgetRef ref, ProductionOrder order) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final pct = order.progressPercentage;
+  Widget _buildAlertsColumn(
+    BuildContext context,
+    AdminDashboardSummary summary,
+  ) {
+    return Column(
+      children: [
+        if (summary.attentionStages.isNotEmpty) ...[
+          _buildStageAttentionSection(context, summary),
+          const SizedBox(height: 20),
+        ],
+        _buildUrgentStockAlertsSection(context, summary),
+      ],
+    );
+  }
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: () {
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (context) => ProductionDetailsScreen(order: order),
-          ),
-        );
-      },
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1C2B41).withValues(alpha: 0.5) : const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: isDark ? const Color(0xFF304155) : const Color(0xFFE2E8F0),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                StatusChip.fromStatus(order.status),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    order.orderNumber,
-                    style: TextStyle(
-                      fontFamily: 'monospace',
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
-                      color: isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0F766E),
+  Widget _buildStageAttentionSection(
+    BuildContext context,
+    AdminDashboardSummary summary,
+  ) {
+    final tokens = context.adminTokens;
+    final theme = Theme.of(context);
+    final attention = summary.attentionStages;
+
+    return SectionCard(
+      title: 'Approvals & Stage Blockers',
+      subtitle: '${attention.length} stages requiring supervisor review',
+      icon: Icons.approval_rounded,
+      iconColor: tokens.warning,
+      badgeCount: attention.length,
+      badgeColor: tokens.warning,
+      child: ListView.separated(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: min(4, attention.length),
+        separatorBuilder: (_, _) => const SizedBox(height: 8),
+        itemBuilder: (context, index) {
+          final stage = attention[index];
+          final order = summary.ordersById[stage.orderId];
+          final isBlocker = stage.isBlocked || stage.isReworkRequired;
+          final accent = isBlocker ? tokens.danger : tokens.warning;
+
+          return Material(
+            color: accent.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(8),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: order != null
+                  ? () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ProductionDetailsScreen(order: order),
+                        ),
+                      );
+                    }
+                  : () => context.push(RouteNames.adminProduction),
+              child: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: accent.withValues(alpha: 0.35)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Step ${stage.sequence}: ${stage.name}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        StatusChip.fromStatus(stage.status),
+                      ],
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${order?.orderNumber ?? stage.orderId} • ${stage.assignedOperatorsDisplay}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.arrow_forward_ios_rounded,
+                          size: 11,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  '${order.completedQuantity.toStringAsFixed(0)} / ${order.targetQuantity.toStringAsFixed(0)} ${order.unit}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                    color: isDark ? const Color(0xFFE8EEF7) : const Color(0xFF0F172A),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              order.productName,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: isDark ? const Color(0xFFE8EEF7) : const Color(0xFF0F172A),
               ),
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: (pct / 100.0).clamp(0.0, 1.0),
-                      backgroundColor: isDark ? const Color(0xFF304155) : const Color(0xFFE2E8F0),
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        order.isInProduction
-                            ? const Color(0xFF0F766E)
-                            : const Color(0xFFB45309),
-                      ),
-                      minHeight: 6,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  '${pct.toStringAsFixed(0)}%',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? const Color(0xFFA6B6CB) : const Color(0xFF64748B),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () => _showAssignStagesModal(context, ref, order),
-                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 14),
-                  label: const Text('Assign Stages'),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    visualDensity: VisualDensity.compact,
-                    textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (context) => ProductionDetailsScreen(order: order),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.arrow_forward_rounded, size: 14),
-                  label: const Text('17 Stages Details'),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    visualDensity: VisualDensity.compact,
-                    textStyle: const TextStyle(fontSize: 11),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
 
   Widget _buildUrgentStockAlertsSection(
     BuildContext context,
-    List<StockBalanceModel> lowStockBalances,
+    AdminDashboardSummary summary,
   ) {
+    final tokens = context.adminTokens;
+    final lowStockBalances = summary.urgentStockAlerts;
+
     return SectionCard(
       title: 'Urgent Stock Alerts',
-      subtitle: '${lowStockBalances.length} materials below safety threshold',
+      subtitle: lowStockBalances.isEmpty
+          ? 'All materials above safety minimum'
+          : '${lowStockBalances.length} materials below safety threshold',
+      icon: Icons.warning_amber_rounded,
+      iconColor: lowStockBalances.isEmpty ? tokens.success : tokens.danger,
+      badgeCount: lowStockBalances.length,
+      badgeColor: tokens.danger,
       trailing: TextButton.icon(
         icon: const Icon(Icons.arrow_forward_rounded, size: 14),
         label: const Text('Inventory'),
         onPressed: () => context.push(RouteNames.adminInventory),
       ),
-      child: lowStockBalances.isEmpty
-          ? const EmptyStateWidget(
-              icon: Icons.check_circle_outline_rounded,
-              title: 'Stock levels optimal',
-              description: 'No inventory items are currently below minimum safety levels.',
+      child: summary.isInitialLoading
+          ? ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 130),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: LoadingWidget(message: 'Checking safety stock...'),
+              ),
             )
-          : ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: lowStockBalances.take(5).length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, index) {
-                final balance = lowStockBalances[index];
-                return _buildAlertCard(context, balance);
-              },
-            ),
+          : lowStockBalances.isEmpty
+              ? const EmptyStateWidget(
+                  icon: Icons.check_circle_outline_rounded,
+                  title: 'Stock levels optimal',
+                  description:
+                      'No inventory items are currently below minimum safety levels.',
+                )
+              : ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: min(5, lowStockBalances.length),
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final balance = lowStockBalances[index];
+                    return _buildAlertCard(context, balance);
+                  },
+                ),
     );
   }
 
   Widget _buildAlertCard(BuildContext context, StockBalanceModel balance) {
     final theme = Theme.of(context);
+    final tokens = context.adminTokens;
     final isDark = theme.brightness == Brightness.dark;
+    final isOutOfStock = balance.availableQuantity <= 0;
+    final minStock = max(1, balance.minimumStock);
+    final stockRatio = (balance.availableQuantity / minStock).clamp(0.0, 1.0);
 
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: isDark
-            ? const Color(0xFFB91C1C).withValues(alpha: 0.12)
-            : const Color(0xFFFEE2E2).withValues(alpha: 0.5),
+    return Material(
+      color: tokens.danger.withValues(alpha: isDark ? 0.14 : 0.06),
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: isDark
-              ? const Color(0xFFB91C1C).withValues(alpha: 0.4)
-              : const Color(0xFFFCA5A5),
-          width: 1,
+        onTap: () => context.push(RouteNames.adminInventory),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: tokens.danger.withValues(alpha: isDark ? 0.45 : 0.35),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tokens.danger,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            balance.materialSku,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontWeight: FontWeight.w700,
+                              fontSize: 10,
+                              color: isDark
+                                  ? const Color(0xFF0B1220)
+                                  : Colors.white,
+                            ),
+                          ),
+                        ),
+                        if (isOutOfStock)
+                          const StatusChip(
+                            label: 'OUT OF STOCK',
+                            variant: StatusVariant.error,
+                          ),
+                      ],
+                    ),
+                    Text(
+                      'Min: ${balance.formattedMinimumStock} ${balance.unit}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                balance.materialName,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: LinearProgressIndicator(
+                  value: stockRatio,
+                  minHeight: 4,
+                  backgroundColor: tokens.danger.withValues(alpha: 0.18),
+                  valueColor: AlwaysStoppedAnimation<Color>(tokens.danger),
+                ),
+              ),
+              const SizedBox(height: 6),
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 2,
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Available: ${balance.formattedAvailable} ${balance.unit}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: tokens.danger,
+                      ),
+                    ),
+                    Text(
+                      balance.locationName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildFloorOperationsSection({
+    required BuildContext context,
+    required AdminDashboardSummary summary,
+    required List<AdminFloorOperationItem> filteredOps,
+    required AdminOperationFilter selectedFilter,
+    required double screenWidth,
+  }) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final useTable = screenWidth >= 880;
+    final visibleOps = filteredOps.take(8).toList();
+
+    final countByFilter = <AdminOperationFilter, int>{
+      AdminOperationFilter.all: summary.floorOperations.length,
+      AdminOperationFilter.inProgress:
+          summary.floorOperations.where((o) => o.isInProgress).length,
+      AdminOperationFilter.pendingApproval:
+          summary.floorOperations.where((o) => o.isPendingApproval).length,
+      AdminOperationFilter.pending:
+          summary.floorOperations.where((o) => o.isPending).length,
+      AdminOperationFilter.blocked:
+          summary.floorOperations.where((o) => o.isBlockedOrRework).length,
+    };
+
+    return SectionCard(
+      title: 'Floor Operations & Assignments',
+      subtitle:
+          'Active stages & tasks sorted by urgency across manufacturing workstations',
+      icon: Icons.assignment_outlined,
+      badgeCount: summary.floorOperations.length,
+      trailing: TextButton.icon(
+        icon: const Icon(Icons.arrow_forward_rounded, size: 14),
+        label: const Text('View All in Production'),
+        onPressed: () => context.push(RouteNames.adminProduction),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFB91C1C),
-                  borderRadius: BorderRadius.circular(4),
+          // Filter Chips + Search Toolbar
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final isWideToolbar = constraints.maxWidth >= 700;
+              final filterChips = SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: AdminOperationFilter.values.map((filter) {
+                    final isSelected = selectedFilter == filter;
+                    final count = countByFilter[filter] ?? 0;
+
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(7),
+                        onTap: () => ref
+                            .read(adminOperationFilterProvider.notifier)
+                            .setFilter(filter),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? theme.colorScheme.primary
+                                : (isDark
+                                    ? const Color(0xFF0E1728)
+                                    : const Color(0xFFF1F5F9)),
+                            borderRadius: BorderRadius.circular(7),
+                            border: Border.all(
+                              color: isSelected
+                                  ? theme.colorScheme.primary
+                                  : theme.colorScheme.outline,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                filter.label,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: isSelected
+                                      ? theme.colorScheme.onPrimary
+                                      : theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? theme.colorScheme.onPrimary
+                                          .withValues(alpha: 0.2)
+                                      : theme.colorScheme.outline
+                                          .withValues(alpha: 0.5),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  '$count',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                    color: isSelected
+                                        ? theme.colorScheme.onPrimary
+                                        : theme.colorScheme.onSurface,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
                 ),
-                child: Text(
-                  balance.materialSku,
-                  style: const TextStyle(
-                    fontFamily: 'monospace',
-                    fontWeight: FontWeight.w700,
-                    fontSize: 10,
-                    color: Colors.white,
+              );
+
+              final searchBox = SizedBox(
+                width: isWideToolbar ? 250 : double.infinity,
+                height: 36,
+                child: TextField(
+                  controller: _opsSearchController,
+                  onChanged: (val) => ref
+                      .read(adminOperationSearchProvider.notifier)
+                      .setQuery(val),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Filter operation, order, operator...',
+                    hintStyle: TextStyle(
+                      fontSize: 12,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      size: 16,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    suffixIcon: _opsSearchController.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear_rounded, size: 15),
+                            onPressed: () {
+                              _opsSearchController.clear();
+                              ref
+                                  .read(adminOperationSearchProvider.notifier)
+                                  .setQuery('');
+                            },
+                          )
+                        : null,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    filled: true,
+                    fillColor: isDark
+                        ? const Color(0xFF0E1728)
+                        : const Color(0xFFF8FAFC),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: theme.colorScheme.outline),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: theme.colorScheme.outline),
+                    ),
                   ),
                 ),
-              ),
-              const Spacer(),
-              Text(
-                'Min: ${balance.formattedMinimumStock} ${balance.unit}',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  color: isDark ? const Color(0xFFA6B6CB) : const Color(0xFF64748B),
-                ),
-              ),
-            ],
+              );
+
+              if (isWideToolbar) {
+                return Row(
+                  children: [
+                    Expanded(child: filterChips),
+                    const SizedBox(width: 12),
+                    searchBox,
+                  ],
+                );
+              }
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  filterChips,
+                  const SizedBox(height: 10),
+                  searchBox,
+                ],
+              );
+            },
           ),
-          const SizedBox(height: 6),
-          Text(
-            balance.materialName,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: isDark ? const Color(0xFFE8EEF7) : const Color(0xFF0F172A),
+
+          const SizedBox(height: 14),
+
+          if (summary.isInitialLoading)
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 140),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: LoadingWidget(message: 'Loading floor operations...'),
+              ),
+            )
+          else if (visibleOps.isEmpty)
+            EmptyStateWidget(
+              icon: Icons.assignment_outlined,
+              title: summary.floorOperations.isEmpty
+                  ? 'No operations currently dispatched'
+                  : 'No matching floor operations',
+              description: summary.floorOperations.isEmpty
+                  ? 'Launch a work order in Production to assign manufacturing stages.'
+                  : 'Try clearing your filter or search query.',
+              action: summary.floorOperations.isNotEmpty
+                  ? TextButton(
+                      onPressed: () {
+                        _opsSearchController.clear();
+                        ref
+                            .read(adminOperationSearchProvider.notifier)
+                            .setQuery('');
+                        ref
+                            .read(adminOperationFilterProvider.notifier)
+                            .setFilter(AdminOperationFilter.all);
+                      },
+                      child: const Text('Reset Filters'),
+                    )
+                  : null,
+            )
+          else if (useTable)
+            _buildOperationsDesktopTable(context, visibleOps)
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: visibleOps.length,
+              separatorBuilder: (_, _) => Divider(
+                color: theme.colorScheme.outline,
+                height: 16,
+              ),
+              itemBuilder: (context, index) =>
+                  _buildOperationMobileRow(context, visibleOps[index]),
             ),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Available: ${balance.formattedAvailable} ${balance.unit}',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFFB91C1C),
+
+          if (filteredOps.length > visibleOps.length) ...[
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Showing ${visibleOps.length} of ${filteredOps.length} operations',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
-              Text(
-                balance.locationName,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: isDark ? const Color(0xFFA6B6CB) : const Color(0xFF64748B),
+                TextButton(
+                  onPressed: () => context.push(RouteNames.adminProduction),
+                  child: const Text('View Full Queue'),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildTaskRow(BuildContext context, ProcessTask task, bool isDark) {
-    final isVeryNarrow = MediaQuery.sizeOf(context).width < 420;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+  Widget _buildOperationsDesktopTable(
+    BuildContext context,
+    List<AdminFloorOperationItem> items,
+  ) {
+    final theme = Theme.of(context);
+    final tokens = context.adminTokens;
+    final isDark = theme.brightness == Brightness.dark;
+    final now = DateTime.now();
+
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: theme.colorScheme.outline),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
         children: [
+          // Header
           Container(
-            padding: const EdgeInsets.all(7),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? const Color(0xFF1C2B41)
-                  : const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Icon(
-              Icons.task_alt_rounded,
-              size: 16,
-              color: isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0F766E),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            color: isDark
+                ? const Color(0xFF1C2B41).withValues(alpha: 0.6)
+                : const Color(0xFFF8FAFC),
+            child: Row(
               children: [
-                Text(
-                  task.title,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? const Color(0xFFE8EEF7) : const Color(0xFF0F172A),
+                Expanded(
+                  flex: 31,
+                  child: Text(
+                    'OPERATION / STAGE',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
-                Text(
-                  'Order: ${task.workOrder} • Stage: ${task.stage}',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: isDark ? const Color(0xFFA6B6CB) : const Color(0xFF64748B),
+                Expanded(
+                  flex: 15,
+                  child: Text(
+                    'WORK ORDER',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
-                if (isVeryNarrow && task.assignedToName.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      const Icon(Icons.person_pin_circle_outlined, size: 12, color: Color(0xFF64748B)),
-                      const SizedBox(width: 3),
-                      Expanded(
-                        child: Text(
-                          task.assignedToName,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: isDark ? const Color(0xFFA6B6CB) : const Color(0xFF475569),
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                Expanded(
+                  flex: 19,
+                  child: Text(
+                    'OPERATOR',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  flex: 13,
+                  child: Text(
+                    'DUE DATE',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  flex: 22,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      'STATUS',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.4,
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
-                    ],
+                    ),
                   ),
-                ],
+                ),
               ],
             ),
           ),
-          if (!isVeryNarrow) ...[
-            const SizedBox(width: 8),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 130),
+          const Divider(height: 1),
+          for (int i = 0; i < items.length; i++) ...[
+            _buildDesktopTableRow(context, items[i], now, tokens),
+            if (i < items.length - 1) const Divider(height: 1),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDesktopTableRow(
+    BuildContext context,
+    AdminFloorOperationItem item,
+    DateTime now,
+    AdminThemeExtension tokens,
+  ) {
+    final theme = Theme.of(context);
+    final isOverdue = item.isOverdueAt(now);
+
+    return InkWell(
+      onTap: item.order != null
+          ? () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ProductionDetailsScreen(order: item.order!),
+                ),
+              );
+            }
+          : () => context.push(RouteNames.adminProduction),
+      hoverColor: theme.colorScheme.primary.withValues(alpha: 0.04),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 31,
               child: Row(
-                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.person_pin_circle_outlined, size: 14, color: Color(0xFF64748B)),
-                  const SizedBox(width: 4),
-                  Flexible(
+                  Icon(
+                    item.isStage
+                        ? Icons.layers_outlined
+                        : Icons.task_alt_rounded,
+                    size: 16,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
                     child: Text(
-                      task.assignedToName,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: isDark ? const Color(0xFFA6B6CB) : const Color(0xFF475569),
-                      ),
+                      item.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.onSurface,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
+            Expanded(
+              flex: 15,
+              child: Text(
+                item.workOrder,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+            ),
+            Expanded(
+              flex: 19,
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.person_outline_rounded,
+                    size: 14,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      item.assignedToName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              flex: 13,
+              child: Text(
+                item.dueDate != null
+                    ? DateFormat('dd MMM').format(item.dueDate!)
+                    : '—',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: isOverdue ? FontWeight.w700 : FontWeight.w500,
+                  color: isOverdue
+                      ? tokens.danger
+                      : theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            Expanded(
+              flex: 22,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: StatusChip.fromStatus(item.status),
+              ),
+            ),
           ],
-          const SizedBox(width: 8),
-          StatusChip.fromStatus(task.status),
-        ],
+        ),
       ),
     );
   }
-}
 
-class _StatusCountPill extends StatelessWidget {
-  final String label;
-  final int count;
-  final Color color;
-  final IconData icon;
+  Widget _buildOperationMobileRow(
+    BuildContext context,
+    AdminFloorOperationItem item,
+  ) {
+    final theme = Theme.of(context);
+    final tokens = context.adminTokens;
+    final isDark = theme.brightness == Brightness.dark;
+    final isOverdue = item.isOverdueAt(DateTime.now());
 
-  const _StatusCountPill({
-    required this.label,
-    required this.count,
-    required this.color,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: color),
-          const SizedBox(width: 5),
-          Text(
-            '$count',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: color,
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: item.order != null
+          ? () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ProductionDetailsScreen(order: item.order!),
+                ),
+              );
+            }
+          : () => context.push(RouteNames.adminProduction),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xFF1C2B41)
+                        : const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Icon(
+                    item.isStage
+                        ? Icons.layers_outlined
+                        : Icons.task_alt_rounded,
+                    size: 16,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${item.workOrder} • ${item.stage}',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: color,
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.only(left: 40),
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  StatusChip.fromStatus(item.status),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.person_outline_rounded,
+                        size: 13,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          item.assignedToName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (item.dueDate != null)
+                    Text(
+                      'Due ${DateFormat('dd MMM').format(item.dueDate!)}',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight:
+                            isOverdue ? FontWeight.w700 : FontWeight.w500,
+                        color: isOverdue
+                            ? tokens.danger
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

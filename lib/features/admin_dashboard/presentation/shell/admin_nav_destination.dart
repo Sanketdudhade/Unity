@@ -106,4 +106,38 @@ class AdminNavDestination {
     if (location.startsWith(RouteNames.profile)) return 'Administrator Profile';
     return 'Admin Console';
   }
+
+  static String getPageSubtitle(String location) {
+    if (location.startsWith(RouteNames.adminDashboard)) {
+      return 'Live factory throughput, stage execution & stock health';
+    }
+    if (location.startsWith(RouteNames.adminProduction)) {
+      return 'Work orders, sequential stages & shop-floor assignments';
+    }
+    if (location.startsWith(RouteNames.adminInventory)) {
+      return 'Raw material stock balances, safety thresholds & ledger';
+    }
+    if (location.startsWith(RouteNames.adminProducts)) {
+      return 'Registered parts, engineering drawings & BOMs';
+    }
+    if (location.startsWith(RouteNames.adminEmployees)) {
+      return 'Workforce directory, role controls & station access';
+    }
+    if (location.startsWith(RouteNames.adminQueries)) {
+      return 'Shop-floor escalations, machine issues & resolutions';
+    }
+    if (location.startsWith(RouteNames.adminReports)) {
+      return 'Operational KPIs, CSV exports & audit trails';
+    }
+    if (location.startsWith(RouteNames.adminQuotations)) {
+      return 'Customer quotations, estimates & invoice conversion';
+    }
+    if (location.startsWith(RouteNames.adminBilling)) {
+      return 'GST invoicing, customer ledger & payment receipts';
+    }
+    if (location.startsWith(RouteNames.profile)) {
+      return 'Account credentials, organization context & session';
+    }
+    return 'Manufacturing Operations Platform';
+  }
 }

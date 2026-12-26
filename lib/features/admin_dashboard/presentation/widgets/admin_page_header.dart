@@ -21,7 +21,6 @@ class AdminPageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final tokens = context.adminTokens;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isMobile = screenWidth < 600;
@@ -32,10 +31,10 @@ class AdminPageHeader extends StatelessWidget {
         vertical: isMobile ? 12 : 16,
       ),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF152235) : Colors.white,
+        color: theme.colorScheme.surface,
         border: Border(
           bottom: BorderSide(
-            color: isDark ? const Color(0xFF304155) : const Color(0xFFE2E8F0),
+            color: theme.colorScheme.outline,
             width: 1,
           ),
         ),
@@ -69,7 +68,7 @@ class AdminPageHeader extends StatelessWidget {
                       style: TextStyle(
                         fontSize: isMobile ? 18 : 20,
                         fontWeight: FontWeight.w700,
-                        color: isDark ? const Color(0xFFE8EEF7) : const Color(0xFF0F172A),
+                        color: theme.colorScheme.onSurface,
                         letterSpacing: -0.2,
                       ),
                     ),
@@ -79,7 +78,7 @@ class AdminPageHeader extends StatelessWidget {
                         subtitle!,
                         style: TextStyle(
                           fontSize: 12,
-                          color: isDark ? const Color(0xFFA6B6CB) : const Color(0xFF64748B),
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -95,7 +94,7 @@ class AdminPageHeader extends StatelessWidget {
               subtitle!,
               style: TextStyle(
                 fontSize: 11,
-                color: isDark ? const Color(0xFFA6B6CB) : const Color(0xFF64748B),
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
           ],
