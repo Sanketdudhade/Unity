@@ -8,9 +8,9 @@ import 'admin_top_bar.dart';
 
 /// Modern Enterprise Admin Shell wrapping all admin screens.
 /// Conforms to Section A4 & Responsive Guidelines:
-/// - Android Mobile (< 600 px): Scaffold with Drawer + TopBar.
+/// - Mobile (< 600 px): Scaffold with Navigation Drawer + TopBar.
 /// - Tablet (600 - 899 px): Collapsed Rail + TopBar.
-/// - Small Desktop (900 - 1199 px): Compact persistent sidebar with toggle.
+/// - Small Desktop (900 - 1199 px): Collapsible Sidebar (collapsed by default) + TopBar.
 /// - Desktop & Large Desktop (>= 1200 px): Persistent expanded sidebar with collapse toggle and max content width constraint.
 class AdminShell extends ConsumerStatefulWidget {
   final String currentPath;
@@ -27,11 +27,11 @@ class AdminShell extends ConsumerStatefulWidget {
 }
 
 class _AdminShellState extends ConsumerState<AdminShell> {
-  bool _isCollapsed = false;
+  bool? _userCollapsedPreference;
 
-  void _toggleCollapse() {
+  void _toggleCollapse(bool currentlyCollapsed) {
     setState(() {
-      _isCollapsed = !_isCollapsed;
+      _userCollapsedPreference = !currentlyCollapsed;
     });
   }
 
@@ -64,6 +64,7 @@ class _AdminShellState extends ConsumerState<AdminShell> {
               showDrawerButton: true,
             ),
             drawer: Drawer(
+              width: 268,
               child: AdminSidebar(
                 currentPath: widget.currentPath,
                 isCollapsed: false,
@@ -104,7 +105,8 @@ class _AdminShellState extends ConsumerState<AdminShell> {
         }
 
         // 3. Small Desktop (900px - 1199px) & Desktop (>= 1200px): Persistent Sidebar with collapse toggle
-        final effectiveCollapsed = isSmallDesktop ? true : _isCollapsed;
+        final defaultCollapsed = isSmallDesktop;
+        final effectiveCollapsed = _userCollapsedPreference ?? defaultCollapsed;
 
         return Scaffold(
           body: Row(
@@ -112,7 +114,7 @@ class _AdminShellState extends ConsumerState<AdminShell> {
               AdminSidebar(
                 currentPath: widget.currentPath,
                 isCollapsed: effectiveCollapsed,
-                onToggleCollapse: _toggleCollapse,
+                onToggleCollapse: () => _toggleCollapse(effectiveCollapsed),
               ),
               Expanded(
                 child: Column(
