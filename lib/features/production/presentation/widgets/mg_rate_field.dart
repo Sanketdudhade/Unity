@@ -45,28 +45,33 @@ class _MgRateFieldState extends State<MgRateField> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return SizedBox(
-      width: 144,
+      width: 116,
       child: TextFormField(
         controller: _controller,
         enabled: widget.enabled,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         textInputAction: TextInputAction.done,
-        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
         decoration: InputDecoration(
           hintText: 'Rate',
           border: const OutlineInputBorder(),
           isDense: true,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 7, vertical: 8),
           filled: widget.overridden,
           fillColor: colors.primary.withValues(alpha: .08),
-          suffixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          suffixIconConstraints: const BoxConstraints(minWidth: 28, minHeight: 32),
           suffixIcon: widget.overridden
               ? IconButton(
                   tooltip: 'Restore calculated rate',
-                  icon: const Icon(Icons.restore_rounded, size: 18),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(width: 28, height: 32),
+                  icon: const Icon(Icons.restore_rounded, size: 17),
                   onPressed: widget.enabled ? widget.onRestore : null,
                 )
-              : const Icon(Icons.edit_outlined, size: 15),
+              : const Padding(
+                  padding: EdgeInsets.only(right: 6),
+                  child: Icon(Icons.edit_outlined, size: 14),
+                ),
         ),
         onTap: () {
           if (!widget.overridden) {
