@@ -349,6 +349,7 @@ class DatabaseInspector:
         "notifications",
         "auditLogs",
         "customers",
+        "quotations",
         "invoices",
         "invoiceCounters",
         "jobworkPOs",
@@ -658,7 +659,13 @@ class BackupManager:
 
             col_data: Dict[str, Any] = {}
             for doc in col_meta.get("docs", []):
-                if col_name == "employees" and doc.id == self.config.admin_uid:
+                if col_name == "employees" and (
+                    doc.id == self.config.admin_uid
+                    or (
+                        not self.config.include_other_admins
+                        and str((doc.to_dict() or {}).get("role", "")).upper() == "ADMIN"
+                    )
+                ):
                     continue
                 col_data[doc.id] = {
                     "path": doc.reference.path,
@@ -812,10 +819,17 @@ class DatabaseResetExecutor:
                 continue
 
             if col_name == "employees":
-                # Special handling for employees: preserve protected Admin
+                # Special handling for employees: preserve protected Admin (and secondary Admins unless --include-other-admins)
                 emp_docs = list(org_ref.collection("employees").stream())
-                deletable_emps = [d for d in emp_docs if d.id not in self.protected_uids]
-                total_deleted += self._batch_delete_docs(deletable_emps, "employees directory (excluding Main Admin)")
+                deletable_emps = [
+                    d for d in emp_docs
+                    if d.id not in self.protected_uids
+                    and (
+                        self.config.include_other_admins
+                        or str((d.to_dict() or {}).get("role", "")).upper() != "ADMIN"
+                    )
+                ]
+                total_deleted += self._batch_delete_docs(deletable_emps, "employees directory (excluding protected Admin(s))")
             else:
                 docs = col_meta.get("docs", [])
                 if not docs:
@@ -963,6 +977,7 @@ class PostResetVerifier:
             "notifications",
             "auditLogs",
             "customers",
+            "quotations",
             "invoices",
             "invoiceCounters",
             "jobworkPOs",
@@ -985,11 +1000,18 @@ class PostResetVerifier:
         if empty_checks_passed:
             log_success("3. Operational Collections: ALL VERIFIED EMPTY")
 
-        # 4. Verify Employees Collection contains ONLY Main Admin (or 0)
+        # 4. Verify Employees Collection contains ONLY preserved Admin(s) (or 0)
         emp_docs = list(org_ref.collection("employees").stream())
-        non_admin_emps = [e.id for e in emp_docs if e.id != config.admin_uid]
+        non_admin_emps = [
+            e.id for e in emp_docs
+            if e.id != config.admin_uid
+            and (
+                config.include_other_admins
+                or str((e.to_dict() or {}).get("role", "")).upper() != "ADMIN"
+            )
+        ]
         if not non_admin_emps:
-            log_success(f"4. Employee Directory: VERIFIED ({len(emp_docs)} records: only Main Admin present)")
+            log_success(f"4. Employee Directory: VERIFIED ({len(emp_docs)} records: only preserved Admin(s) present)")
         else:
             log_error(f"4. Employee Directory has residual employees: {non_admin_emps}")
             all_passed = False
