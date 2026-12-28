@@ -445,9 +445,12 @@ class JobworkPoExcelService {
                 'SUMPRODUCT(--($grades=$grade),--ISNUMBER($factors))=1,$factor>=0)';
             writeNumCell(op.$1, op.$3, style: 1, formula: 'IF($valid,E$r*F$r*$factor,NA())');
           }
-          writeNumCell('K', it.rate, style: 1, formula: 'I$r+J$r');
+          // A formula on an overridden row would erase its price on Excel recalculation.
+          writeNumCell('K', it.rate,
+              style: it.rateOverridden ? 6 : 1,
+              formula: it.rateOverridden ? null : 'I$r+J$r');
           writeNumCell('L', it.total, style: 1,
-            formula: 'IF(AND(ISNUMBER(H$r),H$r>0,INT(H$r)=H$r,K$r>0),ROUND(K$r*H$r,2),NA())');
+            formula: 'IF(AND(ISNUMBER(H$r),H$r>0,INT(H$r)=H$r,ISNUMBER(K$r),K$r>0),ROUND(K$r*H$r,2),NA())');
         } else {
           writeStringCell('E', it.width);
           writeStringCell('F', it.length);
@@ -595,7 +598,7 @@ class JobworkPoExcelService {
   </fills>
   <borders count="1"><border/></borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="6">
+  <cellXfs count="7">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
     <xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
     <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
@@ -604,6 +607,7 @@ class JobworkPoExcelService {
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1">
       <alignment wrapText="1" vertical="center"/>
     </xf>
+    <xf numFmtId="4" fontId="2" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>
   </cellXfs>
   <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>''';

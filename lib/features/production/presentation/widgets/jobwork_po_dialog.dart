@@ -18,6 +18,7 @@ import '../../data/models/jobwork_vendor.dart';
 import '../../data/services/mg_pricing.dart';
 import 'jobwork_vendor_editor.dart';
 import 'jobwork_address.dart';
+import 'mg_rate_field.dart';
 
 /// Modal dialog for creating, managing, and exporting Jobwork Purchase Orders
 /// for Step 4 (M&G: Milling & Grinding) and Step 9 (VMC: Vertical Machining Centre).
@@ -1235,6 +1236,14 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             ],
           ),
           const SizedBox(height: 10),
+          if (_area && _items.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Edit Rate (Rs) to set a unit price. Use the restore arrow to return to milling + grinding.',
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
           if (_pricingError case final error?)
             Padding(padding: const EdgeInsets.only(bottom: 8),
               child: Text(error, style: TextStyle(color: theme.colorScheme.error))),
@@ -1561,8 +1570,22 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
               ),
             ),
             if (_area) ...[
-              for (final value in [it.milling, it.grinding, it.rate])
+              for (final value in [it.milling, it.grinding])
                 DataCell(Text(value.toStringAsFixed(2))),
+              DataCell(
+                MgRateField(
+                  key: ValueKey('mg-rate-$idx'),
+                  rate: it.rate,
+                  overridden: it.rateOverridden,
+                  enabled: !_isSaving,
+                  onRateChanged: (rate) => _changeItem(
+                    idx, _items[idx].copyWith(rate: rate, rateOverridden: true),
+                  ),
+                  onRestore: () => _changeItem(
+                    idx, _items[idx].copyWith(rateOverridden: false),
+                  ),
+                ),
+              ),
             ] else ...[
             DataCell(
               SizedBox(

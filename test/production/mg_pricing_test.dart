@@ -70,6 +70,53 @@ void main() {
     expect(MgPricing.money(1.005), 1.01);
   });
 
+  test('manual rate survives recalculation, invalid edits and storage until restored', () {
+    final manual = pricing.calculate(items.first.copyWith(rate: 100.25, rateOverridden: true));
+    expect(manual.total, 401);
+    expect(manual.milling, closeTo(21.6, 1e-8));
+    expect(manual.grinding, closeTo(21.6, 1e-8));
+    final stored = JobworkPoItemModel.fromMap(manual.toMap());
+    expect(stored.rateOverridden, isTrue);
+    expect(JobworkPoItemModel.fromMap(items.first.toMap()).rateOverridden, isFalse);
+    final incomplete = pricing.calculate(stored.copyWith(width: ''));
+    expect(incomplete.total, 0);
+    expect(incomplete.rate, 100.25);
+    final valid = pricing.calculate(incomplete.copyWith(width: '80', nos: 2, grade: 'D2IMP'));
+    expect(valid.total, 200.50);
+    expect(pricing.calculate(valid.copyWith(rateOverridden: false)).total, 153.60);
+    for (final rate in [0.0, -1.0, 0.125, double.nan, double.infinity]) {
+      final invalid = manual.copyWith(rate: rate);
+      expect(pricing.error(invalid), isNotNull);
+      expect(pricing.calculate(invalid).total, 0);
+    }
+  });
+
+  test('XLSX preserves a manual price only on the edited row and calculates the remaining rates', () {
+    final lines = [...items];
+    lines[0] = pricing.calculate(lines.first.copyWith(rate: 100.25, rateOverridden: true));
+    final amounts = MgTotals(lines);
+    final saved = JobworkPoModel.fromMap(
+      po
+          .copyWith(
+            items: lines,
+            subTotal: amounts.subtotal,
+            cgstAmount: amounts.cgst,
+            sgstAmount: amounts.sgst,
+            grandTotal: amounts.total,
+          )
+          .toMap(),
+    );
+    final archive = ZipDecoder().decodeBytes(JobworkPoExcelService.generateXlsx(saved));
+    final sheet = XmlDocument.parse(utf8.decode(archive.findFile('xl/worksheets/sheet1.xml')!.content));
+    final cells = {for (final cell in sheet.findAllElements('c')) cell.getAttribute('r'): cell};
+    expect(cells['K14']!.getElement('f'), isNull);
+    expect(cells['K14']!.getElement('v')!.innerText, '100.25');
+    expect(cells['L14']!.getElement('f')!.innerText, contains('ROUND(K14*H14,2)'));
+    expect(cells['L14']!.getElement('v')!.innerText, '401.0');
+    expect(cells['K15']!.getElement('f')!.innerText, 'I15+J15');
+    expect(cells['L25']!.getElement('v')!.innerText, '3254.92');
+  });
+
   test('grade, dimensions and quantity are mandatory, and invalid edits clear prices', () {
     final item = items.first;
     for (final input in [

@@ -21,6 +21,7 @@ class JobworkPoItemModel {
   final double milling; // Milling value / rate (M/G)
   final double grinding; // Grinding value / rate (M/G)
   final double rate; // Unit rate
+  final bool rateOverridden; // Keep this M/G unit price instead of recomputing it.
   final double total; // Total amount = rate * nos
 
   const JobworkPoItemModel({
@@ -37,6 +38,7 @@ class JobworkPoItemModel {
     this.milling = 0.0,
     this.grinding = 0.0,
     this.rate = 0.0,
+    this.rateOverridden = false,
     required this.total,
   });
 
@@ -55,6 +57,7 @@ class JobworkPoItemModel {
       milling: (map['milling'] as num?)?.toDouble() ?? 0.0,
       grinding: (map['grinding'] as num?)?.toDouble() ?? 0.0,
       rate: (map['rate'] as num?)?.toDouble() ?? 0.0,
+      rateOverridden: map['rateOverridden'] == true,
       total: (map['total'] as num?)?.toDouble() ?? 0.0,
     );
   }
@@ -74,6 +77,7 @@ class JobworkPoItemModel {
       'milling': milling,
       'grinding': grinding,
       'rate': rate,
+      if (rateOverridden) 'rateOverridden': true,
       'total': total,
     };
   }
@@ -92,6 +96,7 @@ class JobworkPoItemModel {
     double? milling,
     double? grinding,
     double? rate,
+    bool? rateOverridden,
     double? total,
   }) {
     return JobworkPoItemModel(
@@ -108,6 +113,7 @@ class JobworkPoItemModel {
       milling: milling ?? this.milling,
       grinding: grinding ?? this.grinding,
       rate: rate ?? this.rate,
+      rateOverridden: rateOverridden ?? this.rateOverridden,
       total: total ?? this.total,
     );
   }

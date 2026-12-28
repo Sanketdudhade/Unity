@@ -22,7 +22,13 @@ class MgPricing {
     if (width == null || length == null) return 'Enter positive width and length in mm.';
     if (rate == null || !rate.valid) return 'Choose a grade with configured milling and grinding rates.';
     if (item.nos <= 0) return 'Enter a positive whole quantity.';
-    final amount = width * length * (rate.milling + rate.grinding) * item.nos;
+    final calculated = width * length * (rate.milling + rate.grinding);
+    if (!calculated.isFinite) return 'Check dimensions and operation rates.';
+    if (item.rateOverridden &&
+        (!item.rate.isFinite || item.rate <= 0 || item.rate >= 1e12 || money(item.rate) != item.rate)) {
+      return 'Enter a positive rate with up to two decimal places or restore the calculated rate.';
+    }
+    final amount = (item.rateOverridden ? item.rate : calculated) * item.nos;
     if (!amount.isFinite || amount >= 1e12 || money(amount) == 0) {
       return 'Check dimensions, quantity and operation rates.';
     }
@@ -30,19 +36,18 @@ class MgPricing {
   }
 
   JobworkPoItemModel calculate(JobworkPoItemModel item) {
-    if (error(item) != null) {
-      return item.copyWith(milling: 0, grinding: 0, rate: 0, total: 0);
-    }
-    final area = dimension(item.width)! * dimension(item.length)!;
-    final factors = rates[MgRate.normalize(item.grade)]!;
-    final milling = area * factors.milling;
-    final grinding = area * factors.grinding;
-    final rate = milling + grinding;
+    // Preserve an entered rate while another field is temporarily empty.
+    // Milling and grinding still show the calculated operation costs.
+    final area = (dimension(item.width) ?? 0.0) * (dimension(item.length) ?? 0.0);
+    final factors = rates[MgRate.normalize(item.grade)];
+    final milling = area * (factors?.milling ?? 0.0);
+    final grinding = area * (factors?.grinding ?? 0.0);
+    final rate = item.rateOverridden ? item.rate : milling + grinding;
     return item.copyWith(
-      milling: milling,
-      grinding: grinding,
-      rate: rate,
-      total: money(rate * item.nos),
+      milling: milling.isFinite ? milling : 0,
+      grinding: grinding.isFinite ? grinding : 0,
+      rate: rate.isFinite ? rate : 0,
+      total: error(item) == null ? money(rate * item.nos) : 0,
     );
   }
 }
