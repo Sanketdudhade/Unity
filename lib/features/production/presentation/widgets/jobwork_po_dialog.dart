@@ -81,6 +81,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
   final _vendorNameCtrl = TextEditingController();
   final _vendorAddressCtrl = TextEditingController();
   final _vendorGstinCtrl = TextEditingController();
+  final _tableHorizontalCtrl = ScrollController();
 
 
   String _vendorId = '';
@@ -234,6 +235,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
     _vendorNameCtrl.dispose();
     _vendorAddressCtrl.dispose();
     _vendorGstinCtrl.dispose();
+    _tableHorizontalCtrl.dispose();
     super.dispose();
   }
 
@@ -705,7 +707,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
       backgroundColor: theme.colorScheme.surface,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: min(1140.0, screenWidth - 24),
+          maxWidth: min(1220.0, screenWidth - 24),
           maxHeight: min(850.0, screenHeight - 32),
         ),
         child: Column(
@@ -1274,9 +1276,20 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: theme.colorScheme.outlineVariant),
               ),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: isVmc ? _buildVmcDataTable(isDark) : _buildMgDataTable(isDark),
+              clipBehavior: Clip.antiAlias,
+              child: LayoutBuilder(
+                builder: (context, constraints) => Scrollbar(
+                  controller: _tableHorizontalCtrl,
+                  thumbVisibility: true,
+                  child: SingleChildScrollView(
+                    controller: _tableHorizontalCtrl,
+                    scrollDirection: Axis.horizontal,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                      child: isVmc ? _buildVmcDataTable(isDark) : _buildMgDataTable(isDark),
+                    ),
+                  ),
+                ),
               ),
             ),
           ],
@@ -1347,14 +1360,15 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
 
   static const InputDecoration _cellInputDecoration = InputDecoration(
     isDense: true,
-    contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+    contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 8),
   );
 
   /// Builds the table for VMC Purchase Orders:
   /// SR NO | Description of Goods | HSN CODE | Quantity NOS | Rate | per | Amount | Actions
   Widget _buildVmcDataTable(bool isDark) {
     return DataTable(
-      columnSpacing: 12,
+      horizontalMargin: 12,
+      columnSpacing: 10,
       headingRowHeight: 40,
       dataRowMinHeight: 50,
       dataRowMaxHeight: 58,
@@ -1472,24 +1486,25 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
   /// SR NO | DESCRIPTION | THK | WIDTH | LENGTH | GRADE | NOS | MILLING | GRINDING | RATE | TOTAL
   Widget _buildMgDataTable(bool isDark) {
     return DataTable(
-      columnSpacing: 12,
+      horizontalMargin: 10,
+      columnSpacing: 8,
       headingRowHeight: 40,
-      dataRowMinHeight: 50,
-      dataRowMaxHeight: 58,
+      dataRowMinHeight: 48,
+      dataRowMaxHeight: 56,
       headingRowColor: WidgetStateProperty.all(isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
       columns: const [
-        DataColumn(label: Text('#', style: TextStyle(fontWeight: FontWeight.bold))),
-        DataColumn(label: Text('DESCRIPTION (Part Name)', style: TextStyle(fontWeight: FontWeight.bold))),
-        DataColumn(label: Text('THICKNESS (mm)', style: TextStyle(fontWeight: FontWeight.bold))),
-        DataColumn(label: Text('WIDTH', style: TextStyle(fontWeight: FontWeight.bold))),
-        DataColumn(label: Text('LENGTH', style: TextStyle(fontWeight: FontWeight.bold))),
-        DataColumn(label: Text('GRADE', style: TextStyle(fontWeight: FontWeight.bold))),
-        DataColumn(label: Text('NOS (Qty)', style: TextStyle(fontWeight: FontWeight.bold))),
-        DataColumn(label: Text('MILLING', style: TextStyle(fontWeight: FontWeight.bold))),
-        DataColumn(label: Text('GRINDING', style: TextStyle(fontWeight: FontWeight.bold))),
-        DataColumn(label: Text('RATE (Rs)', style: TextStyle(fontWeight: FontWeight.bold))),
-        DataColumn(label: Text('TOTAL (Rs)', style: TextStyle(fontWeight: FontWeight.bold))),
-        DataColumn(label: Text('')),
+        DataColumn(label: Text('#', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        DataColumn(label: Text('DESCRIPTION', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        DataColumn(label: Text('THK (mm)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        DataColumn(label: Text('WIDTH', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        DataColumn(label: Text('LENGTH', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        DataColumn(label: Text('GRADE', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        DataColumn(label: Text('NOS', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        DataColumn(label: Text('MILLING', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        DataColumn(label: Text('GRINDING', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        DataColumn(label: Text('RATE (Rs)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        DataColumn(label: Text('TOTAL (Rs)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        DataColumn(label: SizedBox(width: 28)),
       ],
       rows: _items.asMap().entries.map((entry) {
         final idx = entry.key;
@@ -1498,7 +1513,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
         return DataRow(
           key: ValueKey((_rowGeneration, idx)),
           cells: [
-            DataCell(Text('${it.srNo}', style: const TextStyle(fontWeight: FontWeight.bold))),
+            DataCell(Text('${it.srNo}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5))),
             DataCell(
               SizedBox(
                 width: 170,
@@ -1514,7 +1529,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             ),
             DataCell(
               SizedBox(
-                width: 78,
+                width: 58,
                 child: TextFormField(
                   initialValue: it.thk,
                   decoration: _cellInputDecoration,
@@ -1525,7 +1540,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             ),
             DataCell(
               SizedBox(
-                width: 78,
+                width: 58,
                 child: TextFormField(
                   initialValue: it.width,
                   decoration: _cellInputDecoration,
@@ -1536,7 +1551,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             ),
             DataCell(
               SizedBox(
-                width: 78,
+                width: 58,
                 child: TextFormField(
                   initialValue: it.length,
                   decoration: _cellInputDecoration,
@@ -1547,7 +1562,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             ),
             DataCell(
               SizedBox(
-                width: 82,
+                width: 68,
                 child: TextFormField(
                   initialValue: it.grade,
                   decoration: _cellInputDecoration,
@@ -1558,7 +1573,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             ),
             DataCell(
               SizedBox(
-                width: 76,
+                width: 50,
                 child: TextFormField(
                   initialValue: it.nos.toString(),
                   keyboardType: TextInputType.number,
@@ -1571,7 +1586,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             ),
             if (_area) ...[
               for (final value in [it.milling, it.grinding])
-                DataCell(Text(value.toStringAsFixed(2))),
+                DataCell(Text(value.toStringAsFixed(2), style: const TextStyle(fontSize: 12.5))),
               DataCell(
                 MgRateField(
                   key: ValueKey('mg-rate-$idx'),
@@ -1589,7 +1604,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             ] else ...[
             DataCell(
               SizedBox(
-                width: 82,
+                width: 64,
                 child: TextFormField(
                   initialValue: it.milling > 0 ? it.milling.toStringAsFixed(1) : '',
                   keyboardType: TextInputType.number,
@@ -1597,14 +1612,14 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                   style: const TextStyle(fontSize: 12.5),
                   onChanged: (val) {
                     final m = double.tryParse(val) ?? 0.0;
-                    _items[idx] = it.copyWith(milling: m);
+                    _items[idx] = _items[idx].copyWith(milling: m);
                   },
                 ),
               ),
             ),
             DataCell(
               SizedBox(
-                width: 82,
+                width: 64,
                 child: TextFormField(
                   initialValue: it.grinding > 0 ? it.grinding.toStringAsFixed(1) : '',
                   keyboardType: TextInputType.number,
@@ -1612,14 +1627,14 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                   style: const TextStyle(fontSize: 12.5),
                   onChanged: (val) {
                     final g = double.tryParse(val) ?? 0.0;
-                    _items[idx] = it.copyWith(grinding: g);
+                    _items[idx] = _items[idx].copyWith(grinding: g);
                   },
                 ),
               ),
             ),
             DataCell(
               SizedBox(
-                width: 88,
+                width: 74,
                 child: TextFormField(
                   initialValue: it.rate > 0 ? it.rate.toStringAsFixed(1) : '',
                   keyboardType: TextInputType.number,
@@ -1628,7 +1643,8 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                   onChanged: (val) {
                     final r = double.tryParse(val) ?? 0.0;
                     setState(() {
-                      _items[idx] = it.copyWith(rate: r, total: r * it.nos);
+                      final cur = _items[idx];
+                      _items[idx] = cur.copyWith(rate: r, total: r * cur.nos);
                     });
                   },
                 ),
@@ -1638,19 +1654,25 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             DataCell(
               Text(
                 it.total.toStringAsFixed(_area ? 2 : 1),
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
               ),
             ),
             DataCell(
-              IconButton(
-                icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Colors.red),
-                onPressed: () {
-                  setState(() {
-                    _items.removeAt(idx);
-                    _rowGeneration++;
-                    _recalcItems();
-                  });
-                },
+              SizedBox(
+                width: 30,
+                child: IconButton(
+                  tooltip: 'Remove item',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                  icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Colors.red),
+                  onPressed: () {
+                    setState(() {
+                      _items.removeAt(idx);
+                      _rowGeneration++;
+                      _recalcItems();
+                    });
+                  },
+                ),
               ),
             ),
           ],

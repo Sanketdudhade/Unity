@@ -191,6 +191,74 @@ void main() {
     expect(find.text('Updated factory'), findsNothing);
   });
 
+  testWidgets('M/G PO table fits all columns including total and remove without clipping on desktop', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1024);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authStateProvider.overrideWith(_Admin.new),
+          companyBillingConfigProvider.overrideWith(
+            (ref) async => const CompanyBillingConfigModel(registeredAddress: 'Factory 14, Waluj'),
+          ),
+          productionRepositoryProvider.overrideWithValue(_Repo()),
+          productsStreamProvider.overrideWith((ref) => Stream.value([])),
+          jobworkPosStreamProvider('order').overrideWith((ref) => Stream.value([])),
+          jobworkVendorsProvider.overrideWith(
+            (ref) => Stream.value(
+              const VendorDirectory([JobworkVendor(id: 'v1', name: 'Vendor', rates: MgRate.defaults)], {'M_G': 'v1'}),
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: JobworkPoDialog(
+              order: ProductionOrder(
+                id: 'order',
+                orderNumber: 'WO',
+                productName: 'Plate',
+                targetQuantity: 4,
+                unit: 'NOS',
+                status: 'scheduled',
+                priority: 'normal',
+              ),
+              process: OrderProcessModel(
+                id: 'mg',
+                templateStepId: 'mg',
+                name: 'M/G',
+                sequence: 4,
+                targetQty: 4,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create M/G PO').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add Custom Item'));
+    await tester.pumpAndSettle();
+
+    final tableFinder = find.byType(DataTable);
+    final dialogRect = tester.getRect(find.byType(Dialog));
+    final tableRect = tester.getRect(tableFinder);
+    final totalHeaderRect = tester.getRect(find.text('TOTAL (Rs)'));
+    final removeRect = tester.getRect(find.byTooltip('Remove item'));
+    final horizontalScrollable = tester.state<ScrollableState>(
+      find.ancestor(of: tableFinder, matching: find.byType(Scrollable)).first,
+    );
+
+    expect(horizontalScrollable.position.maxScrollExtent, 0.0);
+    expect(tableRect.right, lessThanOrEqualTo(dialogRect.right));
+    expect(totalHeaderRect.right, lessThanOrEqualTo(dialogRect.right - 20));
+    expect(removeRect.right, lessThanOrEqualTo(dialogRect.right - 20));
+  });
+
   testWidgets('vendor editor saves custom operation rates and contact details', (tester) async {
     JobworkVendor? saved;
     await tester.pumpWidget(
