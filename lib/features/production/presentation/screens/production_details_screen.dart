@@ -16,6 +16,7 @@ import 'package:unity/features/production/data/models/production_workflows.dart'
 import 'package:unity/features/production/presentation/providers/production_providers.dart';
 import 'package:unity/features/production/presentation/widgets/add_modification_dialog.dart';
 import 'package:unity/features/production/presentation/widgets/multi_operator_selector.dart';
+import 'package:unity/features/production/presentation/widgets/bom_document_tracker.dart';
 import 'package:unity/features/production/presentation/widgets/process_stage_actions_dialog.dart';
 import 'package:unity/features/production/presentation/widgets/stage_date_range_fields.dart';
 import 'package:unity/features/production/presentation/widgets/stage_sub_processes_dialog.dart';
@@ -517,6 +518,8 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
             const Divider(height: 1),
             const SizedBox(height: 8),
 
+            if (process.isBomStage)
+              BomDocumentTracker(orderId: widget.order.id, stage: process),
             if (isAdmin)
               ListTile(
                 leading: Container(
@@ -1560,6 +1563,9 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
                             ],
                           ),
                           const SizedBox(height: 8),
+
+                          if (proc.isBomStage)
+                            BomDocumentTracker(orderId: widget.order.id, stage: proc, summary: true),
 
                           // Operator Assignment Interactive Chip
                           InkWell(

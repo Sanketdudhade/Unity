@@ -1,0 +1,59 @@
+import '../models/jobwork_po_model.dart';
+import '../models/jobwork_vendor.dart';
+
+/// Price at full precision per operation and round each extended line once.
+/// CGST and SGST are rounded independently, as in the two Excel tax rows.
+class MgPricing {
+  final Map<String, MgRate> rates;
+  MgPricing(List<MgRate> source)
+    : rates = {for (final rate in source) MgRate.normalize(rate.grade): rate};
+
+  static double money(double value) => (double.parse((value * 100).toStringAsFixed(8))).round() / 100;
+
+  static double? dimension(String text) {
+    final value = double.tryParse(text.trim());
+    return value != null && value.isFinite && value > 0 ? value : null;
+  }
+
+  String? error(JobworkPoItemModel item) {
+    final width = dimension(item.width);
+    final length = dimension(item.length);
+    final rate = rates[MgRate.normalize(item.grade)];
+    if (width == null || length == null) return 'Enter positive width and length in mm.';
+    if (rate == null || !rate.valid) return 'Choose a grade with configured milling and grinding rates.';
+    if (item.nos <= 0) return 'Enter a positive whole quantity.';
+    final amount = width * length * (rate.milling + rate.grinding) * item.nos;
+    if (!amount.isFinite || amount >= 1e12 || money(amount) == 0) {
+      return 'Check dimensions, quantity and operation rates.';
+    }
+    return null;
+  }
+
+  JobworkPoItemModel calculate(JobworkPoItemModel item) {
+    if (error(item) != null) {
+      return item.copyWith(milling: 0, grinding: 0, rate: 0, total: 0);
+    }
+    final area = dimension(item.width)! * dimension(item.length)!;
+    final factors = rates[MgRate.normalize(item.grade)]!;
+    final milling = area * factors.milling;
+    final grinding = area * factors.grinding;
+    final rate = milling + grinding;
+    return item.copyWith(
+      milling: milling,
+      grinding: grinding,
+      rate: rate,
+      total: money(rate * item.nos),
+    );
+  }
+}
+
+class MgTotals {
+  final double subtotal;
+  final double taxRate;
+  MgTotals(Iterable<JobworkPoItemModel> items, {this.taxRate = 18})
+    : subtotal = MgPricing.money(items.fold<double>(0, (sum, item) => sum + item.total));
+
+  double get cgst => MgPricing.money(subtotal * taxRate / 200);
+  double get sgst => cgst;
+  double get total => MgPricing.money(subtotal + cgst + sgst);
+}

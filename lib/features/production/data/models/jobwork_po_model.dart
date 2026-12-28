@@ -1,4 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:unity/features/billing/data/models/company_billing_config_model.dart';
+import 'jobwork_vendor.dart';
 
 /// Single component row in an M/G or VMC Jobwork Purchase Order.
 /// For M/G:
@@ -113,6 +115,11 @@ class JobworkPoItemModel {
 
 /// Represents a Jobwork Purchase Order created for Process 4 (M&G) or Process 9 (VMC).
 class JobworkPoModel {
+  final String vendorId;
+  // Empty on legacy/manual orders. Keep the accepted price list independent
+  // of future changes to the vendor master.
+  final List<MgRate> mgRates;
+  bool get usesAreaPricing => poType == 'M_G' && mgRates.isNotEmpty;
   final String id;
   final String poNumber; // e.g. "345/2026-27" or "011/2026-27"
   final String orderId;
@@ -137,7 +144,7 @@ class JobworkPoModel {
 
   // Company Details
   final String companyName; // "UNITY TECHNOLOGIES"
-  final String companyAddress; // "E-70/14, MIDC WALUJ, AURANGABAD 431136."
+  final String companyAddress;
   final String companyGstin; // "27AXEPD7534P1Z1"
   final String companyEmail; // "unitytech17@gmail.com"
 
@@ -160,6 +167,8 @@ class JobworkPoModel {
   final DateTime? updatedAt;
 
   const JobworkPoModel({
+    this.vendorId = '',
+    this.mgRates = const [],
     required this.id,
     required this.poNumber,
     required this.orderId,
@@ -180,7 +189,7 @@ class JobworkPoModel {
     this.vendorAddress = '',
     this.vendorGstin = '',
     this.companyName = 'UNITY TECHNOLOGIES',
-    this.companyAddress = 'E-70/14, MIDC WALUJ, AURANGABAD 431136.',
+    this.companyAddress = CompanyBillingConfigModel.defaultAddress,
     this.companyGstin = '27AXEPD7534P1Z1',
     this.companyEmail = 'unitytech17@gmail.com',
     required this.items,
@@ -234,9 +243,12 @@ class JobworkPoModel {
       cityPortLoading: (data['cityPortLoading'] as String? ?? '').trim(),
       cityPortDischarge: (data['cityPortDischarge'] as String? ?? '').trim(),
       vendorName: (data['vendorName'] as String? ?? '').trim(),
+      vendorId: data['vendorId'] as String? ?? '',
+      mgRates: MgRate.decode(data['mgRates']),
       vendorAddress: (data['vendorAddress'] as String? ?? '').trim(),
       vendorGstin: (data['vendorGstin'] as String? ?? '').trim(),
       companyName: (data['companyName'] as String? ?? 'UNITY TECHNOLOGIES').trim(),
+      // Preserve the original PO template for historic records without a snapshot.
       companyAddress: (data['companyAddress'] as String? ?? 'E-70/14, MIDC WALUJ, AURANGABAD 431136.').trim(),
       companyGstin: (data['companyGstin'] as String? ?? '27AXEPD7534P1Z1').trim(),
       companyEmail: (data['companyEmail'] as String? ?? 'unitytech17@gmail.com').trim(),
@@ -280,6 +292,8 @@ class JobworkPoModel {
       'cityPortLoading': cityPortLoading.trim(),
       'cityPortDischarge': cityPortDischarge.trim(),
       'vendorName': vendorName.trim(),
+      'vendorId': vendorId,
+      'mgRates': mgRates.map((rate) => rate.toMap()).toList(),
       'vendorAddress': vendorAddress.trim(),
       'vendorGstin': vendorGstin.trim(),
       'companyName': companyName.trim(),
@@ -301,6 +315,8 @@ class JobworkPoModel {
   }
 
   JobworkPoModel copyWith({
+    String? vendorId,
+    List<MgRate>? mgRates,
     String? id,
     String? poNumber,
     String? orderId,
@@ -354,6 +370,8 @@ class JobworkPoModel {
       cityPortLoading: cityPortLoading ?? this.cityPortLoading,
       cityPortDischarge: cityPortDischarge ?? this.cityPortDischarge,
       vendorName: vendorName ?? this.vendorName,
+      vendorId: vendorId ?? this.vendorId,
+      mgRates: mgRates ?? this.mgRates,
       vendorAddress: vendorAddress ?? this.vendorAddress,
       vendorGstin: vendorGstin ?? this.vendorGstin,
       companyName: companyName ?? this.companyName,

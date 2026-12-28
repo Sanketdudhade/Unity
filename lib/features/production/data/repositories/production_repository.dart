@@ -3,8 +3,10 @@ import 'package:unity/core/constants/firestore_paths.dart';
 import 'package:unity/core/errors/app_exceptions.dart';
 import 'package:unity/features/processes/data/models/process_step_model.dart';
 import 'package:unity/features/production/data/models/order_process_model.dart';
+import 'package:unity/features/production/data/models/bom_document_status.dart';
 import 'package:unity/features/production/data/models/sub_process_model.dart';
 import 'package:unity/features/production/data/models/jobwork_po_model.dart';
+import 'package:unity/features/production/data/models/jobwork_vendor.dart';
 import 'package:unity/features/production/data/models/process_update_model.dart';
 import 'package:unity/features/production/data/models/production_order_model.dart';
 import 'package:unity/features/production/data/models/production_workflows.dart';
@@ -47,6 +49,29 @@ class ProductionRepository {
           .toList()
         ..sort((a, b) => (b.updatedAt ?? DateTime(2000)).compareTo(a.updatedAt ?? DateTime(2000)));
     });
+  }
+
+  Stream<BomDocumentStatus> streamBomDocuments(String orgId, String orderId) {
+    return firestore.doc(FirestorePaths.productionOrderDoc(orgId, orderId))
+        .snapshots().map((snapshot) {
+      final data = snapshot.data();
+      if (data == null) throw StateError('Work order no longer available.');
+      return BomDocumentStatus.fromMap(data);
+    });
+  }
+
+  Future<void> updateBomDocument({
+    required String orgId,
+    required String orderId,
+    required BomDocument document,
+    required bool value,
+  }) async {
+    final order = firestore.doc(FirestorePaths.productionOrderDoc(orgId, orderId));
+    try {
+      await order.update(document.update(value));
+    } on FirebaseException catch (e) {
+      throw DatabaseException('Could not update BOM document status: ${e.message}', code: e.code);
+    }
   }
 
   /// Real-time stream of all snapshotted process stages for a specific order.
@@ -1200,6 +1225,36 @@ class ProductionRepository {
 
   // ==================== JOBWORK PURCHASE ORDERS (STAGE 4 M&G) ====================
 
+  Stream<VendorDirectory> streamJobworkVendors(String orgId) {
+    return firestore.collection(FirestorePaths.jobworkVendorsCollection(orgId))
+        .snapshots().map((snap) {
+      final vendors = <JobworkVendor>[];
+      final defaults = <String, String>{};
+      for (final doc in snap.docs) {
+        if (doc.id == '_defaults') {
+          defaults.addAll(Map<String, String>.from(doc.data()));
+        } else {
+          vendors.add(JobworkVendor.fromMap(doc.id, doc.data()));
+        }
+      }
+      vendors.sort((a, b) => a.name.toUpperCase().compareTo(b.name.toUpperCase()));
+      return VendorDirectory(vendors, defaults);
+    });
+  }
+
+  Future<void> setPreferredVendor(String orgId, String type, String id) {
+    return firestore.collection(FirestorePaths.jobworkVendorsCollection(orgId))
+        .doc('_defaults').set({type: id}, SetOptions(merge: true));
+  }
+
+  Future<JobworkVendor> saveJobworkVendor(String orgId, JobworkVendor vendor) async {
+    final vendors = firestore.collection(FirestorePaths.jobworkVendorsCollection(orgId));
+    final doc = vendor.id.isEmpty ? vendors.doc() : vendors.doc(vendor.id);
+    final data = vendor.toMap();
+    await doc.set({...data, 'updatedAt': FieldValue.serverTimestamp()});
+    return JobworkVendor.fromMap(doc.id, data);
+  }
+
   /// Stream of recent Jobwork Purchase Orders created for an order.
   Stream<List<JobworkPoModel>> streamJobworkPos(String orgId, String orderId, {int limit = 50}) {
     return firestore
@@ -1224,6 +1279,14 @@ class ProductionRepository {
     } on FirebaseException catch (e) {
       throw DatabaseException('Failed to save Jobwork PO: ${e.message}', code: e.code);
     }
+  }
+
+  Future<void> updateJobworkPoAddress(String orgId, String poId, String address) async {
+    if (address.trim().isEmpty) throw ArgumentError('Company address is required.');
+    await firestore.doc(FirestorePaths.jobworkPoDoc(orgId, poId)).update({
+      'companyAddress': address.trim(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
   }
 
   /// Deletes a Jobwork Purchase Order.

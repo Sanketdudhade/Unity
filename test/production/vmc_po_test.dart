@@ -61,7 +61,7 @@ void main() {
       vendorAddress: 'Gat No.50, Dehu-Alandi Road, Talwade, Pune Maharashtra 411062, India.',
       vendorGstin: '27AJKPI1882P1ZJ',
       companyName: 'UNITY TECHNOLOGIES',
-      companyAddress: 'E-70/14, MIDC WALUJ, AURANGABAD 431136.',
+      companyAddress: 'B-15/2/62, MIDC WALUJ, AURANGABAD 431136.',
       companyGstin: '27AXEPD7534P1Z1',
       companyEmail: 'unitytech17@gmail.com',
       items: vmcItems,

@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'bom_document_status.dart';
 
 class ProductionOrder {
   final String id;
@@ -17,6 +18,7 @@ class ProductionOrder {
   final String? bomId;
   final int? bomVersion;
   final String? bomRevision;
+  final BomDocumentStatus bomDocuments;
   final String? parentOrderId;
   final int? modificationNumber;
   final DateTime? updatedAt;
@@ -38,6 +40,7 @@ class ProductionOrder {
     this.bomId,
     this.bomVersion,
     this.bomRevision,
+    this.bomDocuments = const BomDocumentStatus(),
     this.parentOrderId,
     this.modificationNumber,
     this.updatedAt,
@@ -127,6 +130,7 @@ class ProductionOrder {
       bomId: data['bomId'] as String?,
       bomVersion: (data['bomVersion'] as num?)?.toInt(),
       bomRevision: data['bomRevision'] as String?,
+      bomDocuments: BomDocumentStatus.fromMap(data),
       parentOrderId: data['parentOrderId'] as String?,
       modificationNumber: (data['modificationNumber'] as num?)?.toInt(),
       updatedAt: parseDate(data['updatedAt']),
@@ -150,6 +154,7 @@ class ProductionOrder {
       if (bomId != null && bomId!.isNotEmpty) 'bomId': bomId,
       if (bomVersion != null) 'bomVersion': bomVersion,
       if (bomRevision != null && bomRevision!.isNotEmpty) 'bomRevision': bomRevision,
+      ...bomDocuments.toMap(),
       if (parentOrderId != null && parentOrderId!.isNotEmpty) 'parentOrderId': parentOrderId,
       if (modificationNumber != null) 'modificationNumber': modificationNumber,
       'updatedAt': FieldValue.serverTimestamp(),
@@ -173,6 +178,7 @@ class ProductionOrder {
     String? bomId,
     int? bomVersion,
     String? bomRevision,
+    BomDocumentStatus? bomDocuments,
     String? parentOrderId,
     int? modificationNumber,
     DateTime? updatedAt,
@@ -194,6 +200,7 @@ class ProductionOrder {
       bomId: bomId ?? this.bomId,
       bomVersion: bomVersion ?? this.bomVersion,
       bomRevision: bomRevision ?? this.bomRevision,
+      bomDocuments: bomDocuments ?? this.bomDocuments,
       parentOrderId: parentOrderId ?? this.parentOrderId,
       modificationNumber: modificationNumber ?? this.modificationNumber,
       updatedAt: updatedAt ?? this.updatedAt,

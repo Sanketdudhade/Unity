@@ -187,13 +187,16 @@ class _CompanyBillingConfigDialogState
                         const SizedBox(height: 12),
                         TextFormField(
                           controller: _addressCtrl,
-                          maxLines: 2,
+                          minLines: 2,
+                          maxLines: 5,
                           decoration: const InputDecoration(
                             labelText: 'Registered Address *',
+                            helperText: 'Default for new invoices, quotations and jobwork POs.',
+                            helperMaxLines: 2,
                             border: OutlineInputBorder(),
                             isDense: true,
                           ),
-                          validator: (v) => v == null || v.isEmpty ? 'Required' : null,
+                          validator: (v) => (v ?? '').trim().isEmpty ? 'Required' : null,
                         ),
                         const SizedBox(height: 12),
                         Row(

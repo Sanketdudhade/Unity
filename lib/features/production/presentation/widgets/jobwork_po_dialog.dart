@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
+import 'package:unity/features/billing/presentation/providers/billing_providers.dart';
 import 'package:unity/features/bom/presentation/providers/bom_providers.dart';
 import 'package:unity/features/production/data/models/jobwork_po_model.dart';
 import 'package:unity/features/production/data/models/order_process_model.dart';
@@ -13,6 +14,10 @@ import 'package:unity/features/production/data/services/jobwork_po_pdf_service.d
 import 'package:unity/features/production/presentation/providers/production_providers.dart';
 import 'package:unity/features/products/data/models/product_model.dart';
 import 'package:unity/features/products/presentation/providers/product_providers.dart';
+import '../../data/models/jobwork_vendor.dart';
+import '../../data/services/mg_pricing.dart';
+import 'jobwork_vendor_editor.dart';
+import 'jobwork_address.dart';
 
 /// Modal dialog for creating, managing, and exporting Jobwork Purchase Orders
 /// for Step 4 (M&G: Milling & Grinding) and Step 9 (VMC: Vertical Machining Centre).
@@ -57,6 +62,9 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
   String get _stageShortLabel => isVmc ? 'VMC' : (isWireCut ? 'W/C' : 'M/G');
 
   // Header controllers
+  final _addressForm = GlobalKey<FormState>();
+  String _companyAddress = '';
+  bool _profileUnavailable = false;
   final _poNumberCtrl = TextEditingController();
   final _suppliersRefCtrl = TextEditingController();
   final _otherRefCtrl = TextEditingController();
@@ -73,6 +81,98 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
   final _vendorAddressCtrl = TextEditingController();
   final _vendorGstinCtrl = TextEditingController();
 
+
+  String _vendorId = '';
+  List<MgRate> _rates = MgRate.defaults;
+  int _rowGeneration = 0;
+  bool get _isMg => _poType == 'M_G';
+  bool get _area => _isMg && _rates.isNotEmpty;
+  MgPricing get _pricing => MgPricing(_rates);
+
+  void _useVendor(JobworkVendor vendor) {
+    _vendorId = vendor.id;
+    _vendorNameCtrl.text = vendor.name;
+    _vendorGstinCtrl.text = vendor.gstin;
+    _vendorAddressCtrl.text = vendor.address;
+    _paymentTermsCtrl.text = vendor.paymentTerms;
+    if (_area) {
+      _rates = vendor.rates.isEmpty ? MgRate.defaults : vendor.rates;
+      _recalcItems();
+    }
+  }
+
+  Future<void> _editVendor(String orgId, VendorDirectory directory, JobworkVendor? current) async {
+    final initial = current ?? JobworkVendor(
+      name: _vendorId.isEmpty ? _vendorNameCtrl.text : '',
+      gstin: _vendorId.isEmpty ? _vendorGstinCtrl.text : '',
+      address: _vendorId.isEmpty ? _vendorAddressCtrl.text : '',
+      paymentTerms: _paymentTermsCtrl.text, process: _poType,
+    );
+    final repository = ref.read(productionRepositoryProvider);
+    final vendor = await showDialog<JobworkVendor>(
+      context: context, barrierDismissible: false,
+      builder: (_) => JobworkVendorEditor(vendor: initial, vendors: directory.vendors,
+        save: (vendor) => repository.saveJobworkVendor(orgId, vendor)),
+    );
+    if (mounted && vendor != null) setState(() => _useVendor(vendor));
+  }
+
+  Future<void> _pinVendor(String orgId, String id) async {
+    try {
+      await ref.read(productionRepositoryProvider).setPreferredVendor(orgId, _poType, id);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not change default: $e')));
+    }
+  }
+
+  Widget _vendorPicker(String orgId) {
+    final data = ref.watch(jobworkVendorsProvider);
+    if (data.hasError) {
+      return TextButton.icon(
+        icon: const Icon(Icons.refresh),
+        label: const Text('Saved vendors unavailable. Retry or enter details below.'),
+        onPressed: () => ref.invalidate(jobworkVendorsProvider),
+      );
+    }
+    final directory = data.value;
+    if (directory == null) return const LinearProgressIndicator();
+    final selected = directory.vendors.where((v) => v.id == _vendorId).firstOrNull;
+    final pinned = directory.defaults[_poType] == _vendorId && selected != null;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (directory.vendors.isNotEmpty)
+        DropdownMenu<String>(
+          key: ValueKey((_vendorId, selected?.name, selected?.gstin)),
+          initialSelection: selected?.id,
+          enableFilter: true, requestFocusOnTap: true, expandedInsets: EdgeInsets.zero,
+          label: const Text('Find vendor by name or GSTIN'),
+          menuHeight: 260,
+          dropdownMenuEntries: [
+            for (final v in directory.vendors)
+              DropdownMenuEntry(value: v.id, label: [v.name, v.gstin].where((s) => s.isNotEmpty).join(' · ')),
+          ],
+          onSelected: (id) {
+            if (id != null) setState(() => _useVendor(directory.vendors.firstWhere((v) => v.id == id)));
+          },
+        ),
+      Wrap(spacing: 8, children: [
+        TextButton.icon(icon: const Icon(Icons.person_add_alt), label: Text(selected == null ? 'Save as vendor' : 'New vendor'),
+          onPressed: () => _editVendor(orgId, directory, null)),
+        if (selected != null) ...[
+          TextButton.icon(icon: const Icon(Icons.edit_outlined), label: const Text('Edit vendor'),
+            onPressed: () => _editVendor(orgId, directory, selected)),
+          TextButton.icon(icon: Icon(pinned ? Icons.star : Icons.star_border),
+            label: Text(pinned ? 'Remove $_stageShortLabel default' : 'Set as $_stageShortLabel default'),
+            onPressed: () => _pinVendor(orgId, pinned ? '' : selected.id)),
+          TextButton(onPressed: () => setState(() {
+            _useVendor(JobworkVendor(name: '', process: _poType));
+          }), child: const Text('Clear')),
+        ],
+      ]),
+      if (_area)
+        Text('Milling / grinding per mm²: ${_rates.map((r) => "${r.grade}  ${r.milling} / ${r.grinding}").join("    •    ")}',
+          style: Theme.of(context).textTheme.bodySmall),
+    ]);
+  }
   // Items in active PO
   final List<JobworkPoItemModel> _items = [];
 
@@ -83,6 +183,9 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
   }
 
   void _resetDefaults() {
+    _vendorId = '';
+    _rates = MgRate.defaults;
+    _selectedDate = DateTime.now();
     final year = DateTime.now().year;
     final nextYear = (year + 1) % 100;
 
@@ -133,11 +236,34 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
     super.dispose();
   }
 
-  void _startCreateNewPo([JobworkPoModel? existing]) {
+  Future<void> _startCreateNewPo([JobworkPoModel? existing]) async {
+    JobworkVendor? preferred;
+    var address = existing?.companyAddress ?? '';
+    var unavailable = false;
+    if (existing == null) {
+      try {
+        final profile = await ref.read(companyBillingConfigProvider.future);
+        address = profile.registeredAddress.trim();
+      } catch (_) {
+        // A failed lookup must not silently print an unrelated address.
+        unavailable = true;
+      }
+      if (!mounted || _isCreating) return;
+      try {
+        preferred = (await ref.read(jobworkVendorsProvider.future)).preferred(_poType);
+      } catch (_) {
+        // The vendor picker shows a retry action. Manual entry remains available.
+      }
+      if (!mounted || _isCreating) return;
+    }
     setState(() {
       _isCreating = true;
       _editingPo = existing;
+      _companyAddress = address;
+      _profileUnavailable = unavailable;
       if (existing != null) {
+        _vendorId = existing.vendorId;
+        _rates = existing.mgRates;
         _poNumberCtrl.text = existing.poNumber;
         _suppliersRefCtrl.text = existing.suppliersRef;
         _otherRefCtrl.text = existing.otherReference;
@@ -156,26 +282,48 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
       } else {
         _resetDefaults();
         _items.clear();
+        if (preferred != null) _useVendor(preferred);
       }
     });
   }
 
   void _recalcItems() {
+    final pricing = _pricing;
     for (int i = 0; i < _items.length; i++) {
-      final it = _items[i];
-      final tot = it.rate * it.nos;
-      _items[i] = it.copyWith(srNo: i + 1, total: tot);
+      final it = _items[i].copyWith(srNo: i + 1);
+      _items[i] = _area ? pricing.calculate(it) : it.copyWith(total: it.rate * it.nos);
     }
   }
 
-  double get _subTotal => _items.fold(0.0, (sum, it) => sum + it.total);
+  void _changeItem(int idx, JobworkPoItemModel item) {
+    setState(() {
+      _items[idx] = _area ? _pricing.calculate(item) : item.copyWith(total: item.rate * item.nos);
+    });
+  }
+
+  String? get _pricingError {
+    if (!_area) return null;
+    final pricing = _pricing;
+    for (final item in _items) {
+      final error = pricing.error(item);
+      if (error != null) return 'Item ${item.srNo}: $error';
+    }
+    return null;
+  }
+
+  MgTotals get _totals => MgTotals(_items);
+  double get _subTotal => _area ? _totals.subtotal : _items.fold(0.0, (sum, it) => sum + it.total);
   int get _totalNos => _items.fold(0, (sum, it) => sum + it.nos);
-  double get _cgst => _subTotal * 0.09;
-  double get _sgst => _subTotal * 0.09;
-  double get _grandTotal => _subTotal + _cgst + _sgst;
+  double get _cgst => _area ? _totals.cgst : _subTotal * 0.09;
+  double get _sgst => _area ? _totals.sgst : _subTotal * 0.09;
+  double get _grandTotal => _area ? _totals.total : _subTotal + _cgst + _sgst;
 
   Future<void> _showAddBomComponentsPicker(ProductModel product) async {
-    final boms = ref.read(productBomsStreamProvider(product.id)).value ?? [];
+    final boms = await ref.read(productBomsStreamProvider(product.id).future).onError((error, _) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not load BOM: $error')));
+      return [];
+    });
+    if (!mounted) return;
     if (boms.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('No BOM imported for this product yet. Import BOM first.')),
@@ -258,7 +406,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                           ),
                           subtitle: Text(
-                            'Dims: ${thk.isEmpty ? "-" : thk} × ${w.isEmpty ? "-" : w} × ${l.isEmpty ? "-" : l} mm • Grade: ${comp.material.isEmpty ? "MS" : comp.material} • Qty: ${comp.qty}',
+                            'Dims: ${thk.isEmpty ? "-" : thk} × ${w.isEmpty ? "-" : w} × ${l.isEmpty ? "-" : l} mm • Grade: ${comp.material.isEmpty ? (_area ? "missing" : "MS") : comp.material} • Qty: ${comp.qty}',
                             style: const TextStyle(fontSize: 11),
                           ),
                           onChanged: (val) {
@@ -293,7 +441,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
       ),
     );
 
-    if (confirmed == true && selectedIds.isNotEmpty) {
+    if (mounted && confirmed == true && selectedIds.isNotEmpty) {
       setState(() {
         for (final comp in components.where((c) => selectedIds.contains(c.id))) {
           if (isVmc) {
@@ -313,8 +461,8 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             final thk = comp.rowHeight.isNotEmpty ? comp.rowHeight : comp.finishHeight;
             final w = comp.rowWidth.isNotEmpty ? comp.rowWidth : comp.finishWidth;
             final l = comp.rowLength.isNotEmpty ? comp.rowLength : comp.finishLength;
-            final grade = comp.material.isNotEmpty ? comp.material : 'MS';
-            final defaultRate = grade.toUpperCase().contains('D2') ? 180.0 : 170.0;
+            final grade = comp.material.isNotEmpty || _area ? comp.material : 'MS';
+            final defaultRate = _area ? 0.0 : (grade.toUpperCase().contains('D2') ? 180.0 : 170.0);
             final total = defaultRate * comp.qty;
 
             _items.add(JobworkPoItemModel(
@@ -326,8 +474,8 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
               length: l,
               grade: grade,
               nos: comp.qty,
-              milling: 20.0,
-              grinding: 20.0,
+              milling: _area ? 0 : 20,
+              grinding: _area ? 0 : 20,
               rate: defaultRate,
               total: total,
             ));
@@ -354,15 +502,15 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
         _items.add(JobworkPoItemModel(
           srNo: _items.length + 1,
           description: 'New Component',
-          thk: '25',
-          width: '50',
-          length: '100',
-          grade: 'MS',
+          thk: _area ? '' : '25',
+          width: _area ? '' : '50',
+          length: _area ? '' : '100',
+          grade: _area ? _rates.first.grade : 'MS',
           nos: 1,
-          milling: 20.0,
-          grinding: 20.0,
-          rate: 170.0,
-          total: 170.0,
+          milling: _area ? 0 : 20,
+          grinding: _area ? 0 : 20,
+          rate: _area ? 0 : 170,
+          total: _area ? 0 : 170,
         ));
       }
       _recalcItems();
@@ -370,6 +518,11 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
   }
 
   Future<void> _handleSavePo(String orgId) async {
+    if (_addressForm.currentState?.validate() != true) {
+      final field = _addressForm.currentContext;
+      if (field != null) await Scrollable.ensureVisible(field, alignment: .25);
+      return;
+    }
     final poNum = _poNumberCtrl.text.trim();
     if (poNum.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter PO Number.')));
@@ -381,6 +534,11 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
     }
     if (_items.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please add at least one component to PO.')));
+      return;
+    }
+    final error = _pricingError;
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
       return;
     }
 
@@ -409,28 +567,26 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
         vendorName: _vendorNameCtrl.text.trim(),
         vendorAddress: _vendorAddressCtrl.text.trim(),
         vendorGstin: _vendorGstinCtrl.text.trim(),
+        vendorId: _vendorId,
+        companyAddress: _companyAddress.trim(),
+        mgRates: _area ? List.unmodifiable(_rates) : const [],
         items: List.from(_items),
         subTotal: _subTotal,
         taxRate: 18.0,
         cgstAmount: _cgst,
         sgstAmount: _sgst,
         grandTotal: _grandTotal,
-        termsAndConditions: isVmc
-            ? const [
-                'PAYMENT = 90 DAYS',
-                'DELIVERY PERIOD AS PER DISCUSS',
-                'TAXES - AS A APPLICABLE  18% (C GST & S GST )',
-              ]
-            : const [
-                'PAYMENT = 90 DAYS',
-                'DELIVERY PERIOD AS PER DISCUSS',
-                'TAXES - AS APPLICABLE 18% (C GST & S GST)',
-              ],
+        termsAndConditions: [
+          _paymentTermsCtrl.text.trim(),
+          'DELIVERY PERIOD AS PER DISCUSS',
+          'TAXES - AS APPLICABLE 18% (C GST & S GST)',
+        ],
         createdAt: _editingPo?.createdAt ?? DateTime.now(),
         updatedAt: DateTime.now(),
       );
 
       await ref.read(productionRepositoryProvider).saveJobworkPo(orgId, po);
+      if (!mounted) return;
       ref.invalidate(jobworkPosStreamProvider(widget.order.id));
 
       setState(() {
@@ -443,11 +599,30 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
         SnackBar(content: Text('$_stageShortLabel Jobwork PO "$poNum" saved successfully!')),
       );
     } catch (e) {
+      if (!mounted) return;
       setState(() => _isSaving = false);
       messenger.showSnackBar(
         SnackBar(content: Text('Failed to save PO: $e'), backgroundColor: Colors.red),
       );
     }
+  }
+
+  Future<void> _editCompanyAddress(String orgId, JobworkPoModel po) async {
+    final repository = ref.read(productionRepositoryProvider);
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => JobworkAddressDialog(
+        poNumber: po.poNumber,
+        address: po.companyAddress,
+        save: (address) => repository.updateJobworkPoAddress(orgId, po.id, address),
+      ),
+    );
+    if (!mounted || saved != true) return;
+    ref.invalidate(jobworkPosStreamProvider(widget.order.id));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Company address updated for PO ${po.poNumber}.')),
+    );
   }
 
   Future<void> _handleExportExcel(JobworkPoModel po) async {
@@ -484,6 +659,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
     final user = ref.watch(authStateProvider).user;
     final orgId = user?.organizationId ?? '';
     final isAdmin = user?.role.isAdmin ?? false;
+    if (isAdmin) ref.watch(jobworkVendorsProvider);
 
     final products = ref.watch(productsStreamProvider).value ?? [];
     final target = widget.order.productName.trim().toLowerCase();
@@ -745,6 +921,12 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             ),
             if (isAdmin)
               IconButton(
+                tooltip: 'Edit company address',
+                icon: const Icon(Icons.edit_location_alt_outlined),
+                onPressed: () => _editCompanyAddress(orgId, po),
+              ),
+            if (isAdmin)
+              IconButton(
                 tooltip: 'Delete PO',
                 icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
                 onPressed: () async {
@@ -824,8 +1006,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Top Controls (Back button & Save)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(alignment: WrapAlignment.spaceBetween, spacing: 12, runSpacing: 8,
             children: [
               TextButton.icon(
                 icon: const Icon(Icons.arrow_back_rounded, size: 18),
@@ -859,27 +1040,41 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Flex(
+                  direction: MediaQuery.sizeOf(context).width < 700 ? Axis.vertical : Axis.horizontal,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Buyer details
-                    Expanded(
-                      flex: 5,
+                    Flexible(flex: MediaQuery.sizeOf(context).width < 700 ? 0 : 5,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text('UNITY TECHNOLOGIES', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-                          const SizedBox(height: 2),
-                          Text('E-70/14, MIDC WALUJ, AURANGABAD 431136.', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
+                          const SizedBox(height: 12),
+                          Form(
+                            key: _addressForm,
+                            child: JobworkAddressField(
+                              initialAddress: _companyAddress,
+                              enabled: !_isSaving,
+                              onChanged: (value) => _companyAddress = value,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _profileUnavailable
+                                ? 'Company profile unavailable. Enter the address for this PO.'
+                                : 'For this PO only. Change the default in Billing → Company Profile.',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: 8),
                           Text('E-mail: unitytech17@gmail.com', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
                           Text('GSTIN/UIN: 27AXEPD7534P1Z1', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: theme.colorScheme.primary)),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 16),
+                    const SizedBox(width: 16, height: 16),
                     // PO Metadata Fields
-                    Expanded(
-                      flex: 5,
+                    Flexible(flex: MediaQuery.sizeOf(context).width < 700 ? 0 : 5,
                       child: Column(
                         children: [
                           Row(
@@ -982,56 +1177,42 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                     const Icon(Icons.business_rounded, size: 18, color: Color(0xFF0F766E)),
                     const SizedBox(width: 6),
                     Text(
-                      isVmc ? 'Vendor / Jobwork Party (To, S.S Engineering)' : 'Vendor / Jobwork Party ("To,")',
+                      'Jobwork vendor',
                       style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 4,
-                      child: TextField(
-                        controller: _vendorNameCtrl,
-                        decoration: const InputDecoration(labelText: 'Party / Vendor Name *', isDense: true, border: OutlineInputBorder()),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 3,
-                      child: TextField(
-                        controller: _vendorGstinCtrl,
-                        decoration: const InputDecoration(labelText: 'Vendor GSTIN', isDense: true, border: OutlineInputBorder()),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 4,
-                      child: TextField(
-                        controller: _vendorAddressCtrl,
-                        decoration: const InputDecoration(labelText: 'Address & Location', isDense: true, border: OutlineInputBorder()),
-                      ),
-                    ),
-                  ],
-                ),
+                _vendorPicker(orgId),
+                const SizedBox(height: 12),
+                Wrap(spacing: 10, runSpacing: 12, children: [
+                  for (final field in [
+                    (_vendorNameCtrl, 'Party / Vendor Name *'),
+                    (_vendorGstinCtrl, 'Vendor GSTIN'),
+                    (_vendorAddressCtrl, 'Address & Location'),
+                  ])
+                    SizedBox(width: 300, child: TextField(
+                      controller: field.$1, readOnly: _vendorId.isNotEmpty,
+                      maxLines: null,
+                      decoration: InputDecoration(labelText: field.$2, isDense: true, border: const OutlineInputBorder()),
+                    )),
+                ]),
               ],
             ),
           ),
           const SizedBox(height: 20),
 
           // Line Items Section Header & Add Buttons
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(alignment: WrapAlignment.spaceBetween, runSpacing: 8, spacing: 12,
             children: [
-              Row(
+              Row(mainAxisSize: MainAxisSize.min,
                 children: [
                   const Icon(Icons.table_rows_rounded, size: 20, color: Color(0xFF0F766E)),
                   const SizedBox(width: 8),
-                  Text('Component Items (${_items.length})', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                  Flexible(child: Text('Component Items (${_items.length})', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
                 ],
               ),
-              Row(
+              Wrap(runSpacing: 6,
                 children: [
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
@@ -1054,6 +1235,9 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             ],
           ),
           const SizedBox(height: 10),
+          if (_pricingError case final error?)
+            Padding(padding: const EdgeInsets.only(bottom: 8),
+              child: Text(error, style: TextStyle(color: theme.colorScheme.error))),
 
           // Line Items Table
           if (_items.isEmpty) ...[
@@ -1097,10 +1281,9 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: theme.colorScheme.outlineVariant),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            child: Wrap(alignment: WrapAlignment.spaceBetween, runSpacing: 8, spacing: 16,
               children: [
-                Row(
+                Wrap(crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     const Icon(Icons.tag_rounded, size: 18, color: Color(0xFF0F766E)),
                     const SizedBox(width: 6),
@@ -1114,7 +1297,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                   children: [
                     Text('TOTAL AMOUNT: Rs. ${_subTotal.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Color(0xFF0F766E))),
                     const SizedBox(height: 2),
-                    Text('Taxes: 18% CGST & SGST applicable as per terms (Rs. ${(_cgst + _sgst).toStringAsFixed(2)})', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
+                    Text('CGST 9%: Rs. ${_cgst.toStringAsFixed(2)}   SGST 9%: Rs. ${_sgst.toStringAsFixed(2)}', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
                     Text(
                       'GRAND TOTAL (incl. Tax): Rs. ${_grandTotal.toStringAsFixed(2)}',
                       style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
@@ -1127,8 +1310,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
           const SizedBox(height: 20),
 
           // Bottom Action Row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          Wrap(alignment: WrapAlignment.end, runSpacing: 8,
             children: [
               OutlinedButton(
                 onPressed: () => setState(() => _isCreating = false),
@@ -1289,7 +1471,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
       columns: const [
         DataColumn(label: Text('#', style: TextStyle(fontWeight: FontWeight.bold))),
         DataColumn(label: Text('DESCRIPTION (Part Name)', style: TextStyle(fontWeight: FontWeight.bold))),
-        DataColumn(label: Text('THK (mm)', style: TextStyle(fontWeight: FontWeight.bold))),
+        DataColumn(label: Text('THICKNESS (mm)', style: TextStyle(fontWeight: FontWeight.bold))),
         DataColumn(label: Text('WIDTH', style: TextStyle(fontWeight: FontWeight.bold))),
         DataColumn(label: Text('LENGTH', style: TextStyle(fontWeight: FontWeight.bold))),
         DataColumn(label: Text('GRADE', style: TextStyle(fontWeight: FontWeight.bold))),
@@ -1305,6 +1487,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
         final it = entry.value;
 
         return DataRow(
+          key: ValueKey((_rowGeneration, idx)),
           cells: [
             DataCell(Text('${it.srNo}', style: const TextStyle(fontWeight: FontWeight.bold))),
             DataCell(
@@ -1315,7 +1498,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                   decoration: _cellInputDecoration,
                   style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
                   onChanged: (val) {
-                    _items[idx] = it.copyWith(description: val);
+                    _items[idx] = _items[idx].copyWith(description: val);
                   },
                 ),
               ),
@@ -1327,7 +1510,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                   initialValue: it.thk,
                   decoration: _cellInputDecoration,
                   style: const TextStyle(fontSize: 12.5),
-                  onChanged: (val) => _items[idx] = it.copyWith(thk: val),
+                  onChanged: (val) => _items[idx] = _items[idx].copyWith(thk: val),
                 ),
               ),
             ),
@@ -1338,7 +1521,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                   initialValue: it.width,
                   decoration: _cellInputDecoration,
                   style: const TextStyle(fontSize: 12.5),
-                  onChanged: (val) => _items[idx] = it.copyWith(width: val),
+                  onChanged: (val) => _changeItem(idx, _items[idx].copyWith(width: val)),
                 ),
               ),
             ),
@@ -1349,7 +1532,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                   initialValue: it.length,
                   decoration: _cellInputDecoration,
                   style: const TextStyle(fontSize: 12.5),
-                  onChanged: (val) => _items[idx] = it.copyWith(length: val),
+                  onChanged: (val) => _changeItem(idx, _items[idx].copyWith(length: val)),
                 ),
               ),
             ),
@@ -1360,7 +1543,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                   initialValue: it.grade,
                   decoration: _cellInputDecoration,
                   style: const TextStyle(fontSize: 12.5),
-                  onChanged: (val) => _items[idx] = it.copyWith(grade: val),
+                  onChanged: (val) => _changeItem(idx, _items[idx].copyWith(grade: val)),
                 ),
               ),
             ),
@@ -1372,15 +1555,15 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                   keyboardType: TextInputType.number,
                   decoration: _cellInputDecoration,
                   style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
-                  onChanged: (val) {
-                    final n = int.tryParse(val) ?? 1;
-                    setState(() {
-                      _items[idx] = it.copyWith(nos: n, total: it.rate * n);
-                    });
-                  },
+                  onChanged: (val) => _changeItem(idx, _items[idx].copyWith(
+                      nos: int.tryParse(val) ?? (_area ? 0 : 1))),
                 ),
               ),
             ),
+            if (_area) ...[
+              for (final value in [it.milling, it.grinding, it.rate])
+                DataCell(Text(value.toStringAsFixed(2))),
+            ] else ...[
             DataCell(
               SizedBox(
                 width: 82,
@@ -1428,9 +1611,10 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                 ),
               ),
             ),
+            ],
             DataCell(
               Text(
-                it.total.toStringAsFixed(1),
+                it.total.toStringAsFixed(_area ? 2 : 1),
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
               ),
             ),
@@ -1440,6 +1624,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                 onPressed: () {
                   setState(() {
                     _items.removeAt(idx);
+                    _rowGeneration++;
                     _recalcItems();
                   });
                 },

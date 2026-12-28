@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:unity/app/theme/app_colors.dart';
+import 'package:unity/core/constants/app_constants.dart';
 import 'package:unity/core/utils/date_utils.dart';
 import 'package:unity/features/processes/data/models/process_step_model.dart';
 import 'package:unity/features/processes/data/models/process_template_model.dart';
@@ -32,6 +33,7 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
 
   /// Whether to display the full company header
   final bool showHeader;
+  final String? companyAddress;
 
   const UnityProcessFlowChartWidget({
     super.key,
@@ -42,6 +44,7 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
     this.onAssignEmployee,
     this.onAssignAllStages,
     this.canAssign = false,
+    this.companyAddress,
     this.showHeader = true,
   });
 
@@ -327,11 +330,11 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
             color: const Color(0xFFF0F4F8),
             borderRadius: BorderRadius.circular(6),
           ),
-          child: const Text(
-            'B-15/2/61, MIDC, WALUJ, AURANGABAD, M.H. INDIA. 431136',
+          child: Text(
+            companyAddress ?? AppConstants.companyAddress,
             textAlign: TextAlign.center,
             softWrap: true,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
               color: Color(0xFF1A237E),

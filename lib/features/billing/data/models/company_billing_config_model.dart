@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// Company settings and bank/tax profile used as the default emitter on all invoices.
 class CompanyBillingConfigModel {
+  static const defaultAddress = 'B-15/2/61, MIDC Waluj, Dist. Aurangabad, 431136';
   final String companyName;
   final String address;
   final String state;
@@ -24,7 +25,7 @@ class CompanyBillingConfigModel {
   const CompanyBillingConfigModel({
     this.companyName = 'Unity Technologies',
     String? registeredAddress,
-    this.address = 'B-15/2/61, MIDC Waluj, Dist. Aurangabad, 431136',
+    String address = defaultAddress,
     this.state = 'Maharashtra',
     this.stateCode = '27',
     this.gstin = '27AXEPD7534P1Z1',
@@ -40,7 +41,7 @@ class CompanyBillingConfigModel {
     this.authorisedSignatory = 'For UNITY TECHNOLOGIES',
     this.updatedAt,
     this.updatedByUid,
-  });
+  }) : address = registeredAddress ?? address;
 
   factory CompanyBillingConfigModel.defaultConfig() {
     return const CompanyBillingConfigModel();
@@ -55,8 +56,7 @@ class CompanyBillingConfigModel {
 
     return CompanyBillingConfigModel(
       companyName: data['companyName'] as String? ?? 'Unity Technologies',
-      address: data['address'] as String? ??
-          'B-15/2/61, MIDC Waluj, Dist. Aurangabad, 431136',
+      address: data['address'] as String? ?? data['registeredAddress'] as String? ?? defaultAddress,
       state: data['state'] as String? ?? 'Maharashtra',
       stateCode: data['stateCode'] as String? ?? '27',
       gstin: data['gstin'] as String? ?? '27AXEPD7534P1Z1',

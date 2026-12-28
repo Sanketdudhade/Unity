@@ -20,6 +20,7 @@ import 'package:unity/features/bom/presentation/widgets/stage_bom_inventory_dial
 import 'package:unity/features/production/presentation/widgets/stage_date_range_fields.dart';
 import 'package:unity/features/production/presentation/widgets/multi_operator_selector.dart';
 import 'package:unity/features/production/presentation/widgets/stage_sub_processes_dialog.dart';
+import 'package:unity/features/production/presentation/widgets/bom_document_tracker.dart';
 import 'package:unity/features/production/presentation/widgets/jobwork_po_dialog.dart';
 import 'package:unity/features/products/data/models/product_model.dart';
 import 'package:unity/features/products/presentation/providers/product_providers.dart';
@@ -576,6 +577,9 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (currentProcess.isBomStage)
+                BomDocumentTracker(orderId: _effectiveOrderId, stage: currentProcess),
+
               // Sequential Lock Status Banner
               if (!isUnlocked)
                 Container(
