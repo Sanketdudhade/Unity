@@ -7,6 +7,7 @@ import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/production/data/models/order_process_model.dart';
 import 'package:unity/features/production/data/models/production_order_model.dart';
 import 'package:unity/features/production/presentation/providers/production_providers.dart';
+import 'package:unity/features/production/presentation/widgets/bom_document_tracker.dart';
 import 'package:unity/features/production/presentation/widgets/process_stage_actions_dialog.dart';
 import 'package:unity/features/production/presentation/widgets/stage_sub_processes_dialog.dart';
 import 'package:unity/features/production/presentation/widgets/jobwork_po_dialog.dart';
@@ -199,6 +200,11 @@ class AssignedStageCard extends ConsumerWidget {
               ),
             ],
           ),
+
+          if (stage.isBomStage && order != null) ...[
+            const SizedBox(height: 8),
+            BomDocumentBadges(status: targetOrder.bomDocuments),
+          ],
 
           if (stage.resolvedAssignedUids.length > 1) ...[
             const SizedBox(height: 4),

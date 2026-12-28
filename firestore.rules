@@ -233,6 +233,10 @@ service cloud.firestore {
       }
 
       // Jobwork Purchase Orders (M&G Stage 4)
+      match /jobworkVendors/{vendorId} {
+        allow read, create, update: if isOrgMember(organizationId) && isAdmin();
+      }
+
       match /jobworkPOs/{poId} {
         allow read, write: if isOrgMember(organizationId) && isAdmin();
       }

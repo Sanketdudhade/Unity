@@ -72,6 +72,12 @@ class OrderProcessModel {
     this.updatedAt,
   }) : _hasOpenBlocker = hasOpenBlocker;
 
+  // The 17-stage template puts BOM release at step 7, not step 1.
+  bool get isBomStage => RegExp(
+    r'^(BOM|BILL OF MATERIALS?)(\b|_)',
+    caseSensitive: false,
+  ).hasMatch(name.trim());
+
   bool get isNotStarted => status == 'NOT_STARTED';
   bool get isAssigned => status == 'ASSIGNED';
   bool get isInProgress => status == 'IN_PROGRESS';

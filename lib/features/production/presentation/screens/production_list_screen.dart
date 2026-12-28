@@ -22,6 +22,7 @@ import 'package:unity/features/production/data/models/production_order_model.dar
 import 'package:unity/features/production/data/models/production_workflows.dart';
 import 'package:unity/features/production/presentation/providers/production_providers.dart';
 import 'package:unity/features/production/presentation/screens/production_details_screen.dart';
+import 'package:unity/features/production/presentation/widgets/bom_document_tracker.dart';
 import 'package:unity/features/production/presentation/widgets/add_modification_dialog.dart';
 import 'package:unity/features/production/presentation/widgets/multi_operator_selector.dart';
 
@@ -1777,6 +1778,8 @@ class _ProductionListScreenState extends ConsumerState<ProductionListScreen>
                                         color: theme.colorScheme.onSurface,
                                       ),
                                     ),
+                                    const SizedBox(height: 8),
+                                    BomDocumentBadges(status: order.bomDocuments),
                                     const SizedBox(height: 10),
 
                                     SizedBox(

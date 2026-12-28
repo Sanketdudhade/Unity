@@ -132,6 +132,9 @@ class FirestorePaths {
       '${invoiceCountersCollection(orgId)}/$financialYear';
 
   // Jobwork Purchase Orders (M&G Stage 4)
+  static String jobworkVendorsCollection(String orgId) =>
+      '${organizationDoc(orgId)}/jobworkVendors';
+
   static String jobworkPosCollection(String orgId) =>
       '${organizationDoc(orgId)}/jobworkPOs';
   static String jobworkPoDoc(String orgId, String poId) =>

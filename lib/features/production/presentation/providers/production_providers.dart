@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:unity/core/firebase/firebase_providers.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/production/data/models/order_process_model.dart';
+import 'package:unity/features/production/data/models/bom_document_status.dart';
 import 'package:unity/features/production/data/models/jobwork_po_model.dart';
+import 'package:unity/features/production/data/models/jobwork_vendor.dart';
 import 'package:unity/features/production/data/models/process_update_model.dart';
 import 'package:unity/features/production/data/models/production_order_model.dart';
 import 'package:unity/features/production/data/repositories/production_repository.dart';
@@ -93,6 +95,16 @@ final completedProductionOrdersCountProvider = Provider<int>((ref) {
   );
 });
 
+// A stage can be opened from employee tasks even when its order is outside
+// the date range or limit of the main production list.
+final bomDocumentsProvider = StreamProvider.autoDispose.family<BomDocumentStatus, String>((ref, orderId) {
+  final orgId = ref.watch(authStateProvider).user?.organizationId;
+  if (orgId == null || orgId.isEmpty || orderId.isEmpty) {
+    return Stream.error(StateError('Work order unavailable.'));
+  }
+  return ref.watch(productionRepositoryProvider).streamBomDocuments(orgId, orderId);
+});
+
 /// Real-time stream of all snapshotted processes for a single order.
 final orderProcessesStreamProvider = StreamProvider.family<List<OrderProcessModel>, String>((ref, orderId) {
   final authState = ref.watch(authStateProvider);
@@ -178,6 +190,14 @@ final allOrganizationProcessesStreamProvider = StreamProvider<List<OrderProcessM
 });
 
 /// Real-time stream of all Jobwork Purchase Orders for an order.
+final jobworkVendorsProvider = StreamProvider.autoDispose<VendorDirectory>((ref) {
+  final user = ref.watch(authStateProvider).user;
+  if (user == null || !user.role.isAdmin || user.organizationId.isEmpty) {
+    return Stream.value(const VendorDirectory([], {}));
+  }
+  return ref.watch(productionRepositoryProvider).streamJobworkVendors(user.organizationId);
+});
+
 final jobworkPosStreamProvider = StreamProvider.family<List<JobworkPoModel>, String>((ref, orderId) {
   final authState = ref.watch(authStateProvider);
   final orgId = authState.user?.organizationId;

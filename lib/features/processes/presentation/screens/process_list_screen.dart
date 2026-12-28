@@ -5,6 +5,7 @@ import 'package:unity/app/theme/app_text_styles.dart';
 import 'package:unity/core/widgets/loading_widget.dart';
 import 'package:unity/core/widgets/responsive_layout.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
+import 'package:unity/features/billing/presentation/providers/billing_providers.dart';
 import 'package:unity/features/employees/presentation/providers/employee_providers.dart';
 import 'package:unity/features/processes/data/models/process_template_model.dart';
 import 'package:unity/features/processes/presentation/widgets/unity_process_flow_chart_widget.dart';
@@ -398,6 +399,7 @@ class _ProcessListScreenState extends ConsumerState<ProcessListScreen>
           // Official High-Fidelity Flow Chart
           UnityProcessFlowChartWidget(
             showHeader: true,
+            companyAddress: ref.watch(companyBillingConfigProvider).value?.registeredAddress,
             onStageTap: (seq, name) {
               _showDispatchTaskDialog(context, orgId, name);
             },

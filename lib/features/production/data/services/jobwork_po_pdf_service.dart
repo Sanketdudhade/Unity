@@ -246,7 +246,7 @@ class JobworkPoPdfService {
     const headers = [
       'SR NO',
       'DESCRIPTION',
-      'THK',
+      'THICKNESS',
       'WIDTH',
       'LENGTH',
       'GRADE',
@@ -266,14 +266,14 @@ class JobworkPoPdfService {
       columnWidths: const {
         0: pw.FixedColumnWidth(28),
         1: pw.FlexColumnWidth(3.0),
-        2: pw.FixedColumnWidth(32),
+        2: pw.FixedColumnWidth(55),
         3: pw.FixedColumnWidth(34),
-        4: pw.FixedColumnWidth(36),
+        4: pw.FixedColumnWidth(43),
         5: pw.FixedColumnWidth(36),
         6: pw.FixedColumnWidth(28),
-        7: pw.FixedColumnWidth(38),
-        8: pw.FixedColumnWidth(40),
-        9: pw.FixedColumnWidth(36),
+        7: pw.FixedColumnWidth(45),
+        8: pw.FixedColumnWidth(48),
+        9: pw.FixedColumnWidth(45),
         10: pw.FixedColumnWidth(48),
       },
       children: [
@@ -283,7 +283,7 @@ class JobworkPoPdfService {
             border: pw.Border(bottom: pw.BorderSide(color: PdfColors.black, width: 1)),
           ),
           children: headers.map((h) {
-            final isNum = ['SR NO', 'THK', 'WIDTH', 'LENGTH', 'NOS', 'MILLING', 'GRINDING', 'RATE', 'TOTAL'].contains(h);
+            final isNum = ['SR NO', 'THICKNESS', 'WIDTH', 'LENGTH', 'NOS', 'MILLING', 'GRINDING', 'RATE', 'TOTAL'].contains(h);
             return pw.Container(
               padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 4),
               alignment: isNum ? pw.Alignment.center : pw.Alignment.centerLeft,
@@ -304,10 +304,10 @@ class JobworkPoPdfService {
               _cell(item.length, align: pw.Alignment.center),
               _cell(item.grade, align: pw.Alignment.center),
               _cell(item.nos.toString(), align: pw.Alignment.center),
-              _cell(item.milling > 0 ? item.milling.toStringAsFixed(1) : '-', align: pw.Alignment.centerRight),
-              _cell(item.grinding > 0 ? item.grinding.toStringAsFixed(1) : '-', align: pw.Alignment.centerRight),
-              _cell(item.rate > 0 ? item.rate.toStringAsFixed(1) : '-', align: pw.Alignment.centerRight),
-              _cell(item.total.toStringAsFixed(1), align: pw.Alignment.centerRight, bold: true),
+              _cell(item.milling > 0 ? item.milling.toStringAsFixed(po.isWireCut ? 1 : 2) : '-', align: pw.Alignment.centerRight),
+              _cell(item.grinding > 0 ? item.grinding.toStringAsFixed(po.isWireCut ? 1 : 2) : '-', align: pw.Alignment.centerRight),
+              _cell(item.rate > 0 ? item.rate.toStringAsFixed(po.isWireCut ? 1 : 2) : '-', align: pw.Alignment.centerRight),
+              _cell(item.total.toStringAsFixed(po.isWireCut ? 1 : 2), align: pw.Alignment.centerRight, bold: true),
             ],
           );
         }),
@@ -355,13 +355,12 @@ class JobworkPoPdfService {
               ),
               if (po.taxRate > 0) ...[
                 pw.SizedBox(height: 2),
-                pw.Row(
-                  children: [
-                    pw.Text('CGST (9%) + SGST (9%) : ', style: const pw.TextStyle(fontSize: 8)),
+                for (final entry in [('CGST', po.cgstAmount), ('SGST', po.sgstAmount)])
+                  pw.Row(children: [
+                    pw.Text('${entry.$1} (${po.taxRate / 2}%) : ', style: const pw.TextStyle(fontSize: 8)),
                     pw.SizedBox(width: 8),
-                    pw.Text('Rs. ${(po.cgstAmount + po.sgstAmount).toStringAsFixed(2)}', style: const pw.TextStyle(fontSize: 8)),
-                  ],
-                ),
+                    pw.Text('Rs. ${entry.$2.toStringAsFixed(2)}', style: const pw.TextStyle(fontSize: 8)),
+                  ]),
                 pw.SizedBox(height: 2),
                 pw.Row(
                   children: [
@@ -423,7 +422,7 @@ class JobworkPoPdfService {
           pw.Divider(thickness: 0.5),
           pw.Center(
             child: pw.Text(
-              'THIS IS COMPUTER GENERATED INVOICE HENCE SIGNATURE IS NOT REQUIRED',
+              'THIS IS A COMPUTER GENERATED PURCHASE ORDER. NO SIGNATURE IS REQUIRED.',
               style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey700),
             ),
           ),
