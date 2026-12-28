@@ -1,8 +1,10 @@
+import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:unity/app/router/route_names.dart';
+import 'package:unity/core/responsive/responsive_breakpoints.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import '../../data/models/invoice_model.dart';
 import '../../data/services/indian_currency_formatter.dart';
@@ -165,18 +167,24 @@ class _InvoiceDetailsScreenState extends ConsumerState<InvoiceDetailsScreen> {
         final isIntraState = invoice.customerSnapshot.stateCode.trim() ==
             invoice.companySnapshot.stateCode.trim();
 
-        return Scaffold(
-          appBar: AppBar(
-            title: Text(
-              invoice.invoiceNumber,
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            actions: [
-              Builder(
-                builder: (context) {
-                  final isCompact = MediaQuery.sizeOf(context).width < 750;
+        final isMobile = ResponsiveBreakpoints.isMobile(context);
+        final textScale = MediaQuery.textScalerOf(context).scale(1.0);
 
-                  if (isCompact) {
+        return LayoutBuilder(
+          builder: (context, scaffoldConstraints) {
+            final isCompactAppBar = scaffoldConstraints.maxWidth < (1240 * textScale);
+
+            return Scaffold(
+              appBar: AppBar(
+                title: Text(
+                  invoice.invoiceNumber,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                actions: [
+                  Builder(
+                    builder: (context) {
+                      if (isCompactAppBar) {
                     return Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -347,7 +355,7 @@ class _InvoiceDetailsScreenState extends ConsumerState<InvoiceDetailsScreen> {
             ],
           ),
           body: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: EdgeInsets.all(isMobile ? 12 : 24),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1050),
@@ -359,7 +367,7 @@ class _InvoiceDetailsScreenState extends ConsumerState<InvoiceDetailsScreen> {
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: Colors.red.withOpacity(0.1),
+                          color: Colors.red.withValues(alpha: 0.1),
                           border: Border.all(color: Colors.red.shade300),
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -381,7 +389,7 @@ class _InvoiceDetailsScreenState extends ConsumerState<InvoiceDetailsScreen> {
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    'Reason: ${invoice.cancellationReason ?? "Cancelled by Administrator"}',
+                                    'Reason: ${invoice.cancellationReason.isNotEmpty ? invoice.cancellationReason : "Cancelled by Administrator"}',
                                     style: TextStyle(color: Colors.red[900], fontSize: 13),
                                   ),
                                 ],
@@ -408,6 +416,8 @@ class _InvoiceDetailsScreenState extends ConsumerState<InvoiceDetailsScreen> {
               ),
             ),
           ),
+            );
+          },
         );
       },
     );
@@ -440,58 +450,84 @@ class _InvoiceDetailsScreenState extends ConsumerState<InvoiceDetailsScreen> {
       statusLabel = 'PAYMENT PENDING';
     }
 
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: badgeColor.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(8),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isCompact = constraints.maxWidth < 600;
+
+        return Card(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: isCompact ? 14 : 20,
+              vertical: 14,
+            ),
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: 16,
+                runSpacing: 12,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: badgeColor.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          statusLabel,
+                          style: TextStyle(
+                            color: badgeColor,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        'FY: ${invoice.financialYear}',
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      ),
+                      Text(
+                        'Date: ${invoice.invoiceDate.day}/${invoice.invoiceDate.month}/${invoice.invoiceDate.year}',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ],
+                  ),
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Grand Total: ${IndianCurrencyFormatter.format(invoice.grandTotal)}',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                      ),
+                      Text(
+                        'Balance: ${IndianCurrencyFormatter.format(invoice.outstandingAmount)}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                          color: invoice.outstandingAmount > 0 ? Colors.red : Colors.green,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              child: Text(
-                statusLabel,
-                style: TextStyle(
-                  color: badgeColor,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
-                ),
-              ),
             ),
-            const SizedBox(width: 16),
-            Text(
-              'FY: ${invoice.financialYear}',
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-            ),
-            const SizedBox(width: 16),
-            Text(
-              'Date: ${invoice.invoiceDate.day}/${invoice.invoiceDate.month}/${invoice.invoiceDate.year}',
-              style: const TextStyle(fontSize: 13),
-            ),
-            const Spacer(),
-            Text(
-              'Grand Total: ${IndianCurrencyFormatter.format(invoice.grandTotal)}',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-            ),
-            const SizedBox(width: 16),
-            Text(
-              'Balance: ${IndianCurrencyFormatter.format(invoice.outstandingAmount)}',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-                color: invoice.outstandingAmount > 0 ? Colors.red : Colors.green,
-              ),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -499,242 +535,301 @@ class _InvoiceDetailsScreenState extends ConsumerState<InvoiceDetailsScreen> {
     final comp = invoice.companySnapshot;
     final cust = invoice.customerSnapshot;
 
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return LayoutBuilder(
+      builder: (context, outerConstraints) {
+        final isCompact = outerConstraints.maxWidth < 680;
+        final cardPadding = outerConstraints.maxWidth < 500 ? 14.0 : 24.0;
+        final logoSize = outerConstraints.maxWidth < 400 ? 40.0 : 48.0;
+
+        final companySection = Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // TAX INVOICE Header
-            Center(
-              child: Text(
-                'TAX INVOICE',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.5,
-                    ),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Image.asset(
+                'assets/icons/invoice_logo.jpg',
+                width: logoSize,
+                height: logoSize,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
               ),
             ),
-            const SizedBox(height: 16),
-            const Divider(),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    comp.companyName.toUpperCase(),
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(comp.registeredAddress, style: const TextStyle(fontSize: 12)),
+                  const SizedBox(height: 6),
+                  Text(
+                    'GSTIN/UIN: ${comp.gstin}',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    'State Name: ${comp.state}, Code: ${comp.stateCode}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  Text('PAN: ${comp.pan}', style: const TextStyle(fontSize: 12)),
+                  Text('Email: ${comp.email}', style: const TextStyle(fontSize: 12)),
+                ],
+              ),
+            ),
+          ],
+        );
 
-            // Company & Invoice Grid
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        final metadataSection = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _rowKV('Invoice No.', invoice.invoiceNumber, isBold: true, isCompact: isCompact),
+            _rowKV(
+              'Dated',
+              '${invoice.invoiceDate.day}/${invoice.invoiceDate.month}/${invoice.invoiceDate.year}',
+              isCompact: isCompact,
+            ),
+            if (invoice.deliveryNote.isNotEmpty)
+              _rowKV('Delivery Note', invoice.deliveryNote, isCompact: isCompact),
+            if (invoice.modeOfPayment != null)
+              _rowKV('Mode/Terms of Payment', invoice.modeOfPayment!, isCompact: isCompact),
+            if (invoice.buyerOrderNumber != null)
+              _rowKV("Buyer's Order No.", invoice.buyerOrderNumber!, isCompact: isCompact),
+            if (invoice.motorVehicleNumber != null)
+              _rowKV('Motor Vehicle No.', invoice.motorVehicleNumber!, isCompact: isCompact),
+            if (invoice.destination.isNotEmpty)
+              _rowKV('Destination', invoice.destination, isCompact: isCompact),
+          ],
+        );
+
+        final wordsAndBankSection = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Amount in Words:',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+            ),
+            Text(
+              invoice.amountInWords,
+              style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Tax in Words:',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+            ),
+            Text(
+              invoice.taxAmountInWords,
+              style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic),
+            ),
+            const SizedBox(height: 16),
+            // Bank Details
+            Text('Bank Name: ${comp.bankName}', style: const TextStyle(fontSize: 12)),
+            Text(
+              'A/c No: ${comp.accountNumber} • IFSC: ${comp.ifscCode}',
+              style: const TextStyle(fontSize: 12),
+            ),
+          ],
+        );
+
+        final totalsSummaryBox = Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Column(
+            children: [
+              _summaryKV('Total Quantity', '${invoice.totalQuantity.toStringAsFixed(0)} PCS'),
+              _summaryKV('Taxable Value', IndianCurrencyFormatter.format(invoice.taxableAmount)),
+              if (invoice.cgstAmount > 0)
+                _summaryKV('Central Tax (CGST)', IndianCurrencyFormatter.format(invoice.cgstAmount)),
+              if (invoice.sgstAmount > 0)
+                _summaryKV('State Tax (SGST)', IndianCurrencyFormatter.format(invoice.sgstAmount)),
+              if (invoice.igstAmount > 0)
+                _summaryKV('Integrated Tax (IGST)', IndianCurrencyFormatter.format(invoice.igstAmount)),
+              if (invoice.otherCharges > 0)
+                _summaryKV('Other Charges', IndianCurrencyFormatter.format(invoice.otherCharges)),
+              if (invoice.roundOff != 0)
+                _summaryKV('Rounding Adjustment', IndianCurrencyFormatter.format(invoice.roundOff)),
+              const Divider(),
+              _summaryKV(
+                'Grand Total',
+                IndianCurrencyFormatter.format(invoice.grandTotal),
+                isBold: true,
+                fontSize: 16,
+              ),
+            ],
+          ),
+        );
+
+        return Card(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+          ),
+          child: Padding(
+            padding: EdgeInsets.all(cardPadding),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Company (Supplier) + Logo
-                Expanded(
-                  flex: 5,
-                  child: Row(
+                // TAX INVOICE Header
+                Center(
+                  child: Text(
+                    'TAX INVOICE',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1.5,
+                        ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Divider(),
+
+                // Company & Invoice Grid
+                if (isCompact) ...[
+                  companySection,
+                  const Divider(height: 24),
+                  metadataSection,
+                ] else
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: Image.asset(
-                          'assets/icons/invoice_logo.jpg',
-                          width: 48,
-                          height: 48,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                        ),
+                      Expanded(flex: 5, child: companySection),
+                      const SizedBox(width: 24),
+                      Expanded(flex: 5, child: metadataSection),
+                    ],
+                  ),
+                const Divider(height: 24),
+
+                // Customer (Buyer)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Buyer (Bill to):',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.grey),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      cust.customerName,
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                    Text(cust.billingAddress, style: const TextStyle(fontSize: 12)),
+                    Text(
+                      'GSTIN/UIN: ${cust.gstin}',
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+                    ),
+                    Text(
+                      'State: ${cust.stateName}, Code: ${cust.stateCode}',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    if (cust.placeOfSupply.isNotEmpty)
+                      Text(
+                        'Place of Supply: ${cust.placeOfSupply}',
+                        style: const TextStyle(fontSize: 12),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                  ],
+                ),
+                const SizedBox(height: 20),
+
+                // Items Table (horizontally scrollable on narrow viewports to prevent column crushing)
+                LayoutBuilder(
+                  builder: (context, tableConstraints) {
+                    final tableWidth = math.max(tableConstraints.maxWidth, 680.0);
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: SizedBox(
+                        width: tableWidth,
+                        child: Table(
+                          border: TableBorder.all(
+                            color: Theme.of(context).colorScheme.outlineVariant,
+                            width: 0.8,
+                          ),
+                          columnWidths: const {
+                            0: FixedColumnWidth(36), // Sl
+                            1: FlexColumnWidth(4), // Desc
+                            2: FixedColumnWidth(80), // HSN
+                            3: FixedColumnWidth(60), // Qty
+                            4: FixedColumnWidth(80), // Rate
+                            5: FixedColumnWidth(50), // Unit
+                            6: FixedColumnWidth(55), // Disc
+                            7: FixedColumnWidth(100), // Amount
+                          },
                           children: [
-                            Text(
-                              comp.companyName.toUpperCase(),
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                            TableRow(
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .surfaceContainerHighest
+                                    .withValues(alpha: 0.5),
+                              ),
+                              children: [
+                                _thCell('Sl'),
+                                _thCell('Description of Goods', align: TextAlign.left),
+                                _thCell('HSN/SAC'),
+                                _thCell('Qty'),
+                                _thCell('Rate (₹)'),
+                                _thCell('Per'),
+                                _thCell('Disc %'),
+                                _thCell('Amount (₹)', align: TextAlign.right),
+                              ],
                             ),
-                            const SizedBox(height: 4),
-                            Text(comp.registeredAddress, style: const TextStyle(fontSize: 12)),
-                            const SizedBox(height: 6),
-                            Text('GSTIN/UIN: ${comp.gstin}',
-                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                            Text('State Name: ${comp.state}, Code: ${comp.stateCode}',
-                                style: const TextStyle(fontSize: 12)),
-                            Text('PAN: ${comp.pan}', style: const TextStyle(fontSize: 12)),
-                            Text('Email: ${comp.email}', style: const TextStyle(fontSize: 12)),
+                            for (int i = 0; i < invoice.items.length; i++)
+                              TableRow(
+                                children: [
+                                  _tdCell('${i + 1}'),
+                                  _tdCell(invoice.items[i].description, align: TextAlign.left, isBold: true),
+                                  _tdCell(invoice.items[i].hsnSac),
+                                  _tdCell(invoice.items[i].quantity.toStringAsFixed(0)),
+                                  _tdCell(
+                                    IndianCurrencyFormatter.format(invoice.items[i].rate, includeSymbol: false),
+                                  ),
+                                  _tdCell(invoice.items[i].unit),
+                                  _tdCell(
+                                    invoice.items[i].discountPercent > 0
+                                        ? '${invoice.items[i].discountPercent.toStringAsFixed(1)}%'
+                                        : '-',
+                                  ),
+                                  _tdCell(
+                                    IndianCurrencyFormatter.format(
+                                      invoice.items[i].taxableAmount,
+                                      includeSymbol: false,
+                                    ),
+                                    align: TextAlign.right,
+                                  ),
+                                ],
+                              ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
-                const SizedBox(width: 24),
-                // Metadata
-                Expanded(
-                  flex: 5,
-                  child: Column(
+                const SizedBox(height: 16),
+
+                // Totals & Tax Summary
+                if (isCompact) ...[
+                  totalsSummaryBox,
+                  const SizedBox(height: 16),
+                  wordsAndBankSection,
+                ] else
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _rowKV('Invoice No.', invoice.invoiceNumber, isBold: true),
-                      _rowKV('Dated', '${invoice.invoiceDate.day}/${invoice.invoiceDate.month}/${invoice.invoiceDate.year}'),
-                      if (invoice.deliveryNote.isNotEmpty) _rowKV('Delivery Note', invoice.deliveryNote),
-                      if (invoice.modeOfPayment != null) _rowKV('Mode/Terms of Payment', invoice.modeOfPayment!),
-                      if (invoice.buyerOrderNumber != null) _rowKV("Buyer's Order No.", invoice.buyerOrderNumber!),
-                      if (invoice.motorVehicleNumber != null) _rowKV('Motor Vehicle No.', invoice.motorVehicleNumber!),
-                      if (invoice.destination.isNotEmpty) _rowKV('Destination', invoice.destination),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const Divider(height: 24),
-
-            // Customer (Buyer)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Buyer (Bill to):',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.grey),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(cust.customerName,
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      Text(cust.billingAddress, style: const TextStyle(fontSize: 12)),
-                      Text('GSTIN/UIN: ${cust.gstin}',
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
-                      Text('State: ${cust.stateName}, Code: ${cust.stateCode}',
-                          style: const TextStyle(fontSize: 12)),
-                      if (cust.placeOfSupply.isNotEmpty)
-                        Text('Place of Supply: ${cust.placeOfSupply}',
-                            style: const TextStyle(fontSize: 12)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-
-            // Items Table
-            Table(
-              border: TableBorder.all(
-                color: Theme.of(context).colorScheme.outlineVariant,
-                width: 0.8,
-              ),
-              columnWidths: const {
-                0: FixedColumnWidth(36), // Sl
-                1: FlexColumnWidth(4), // Desc
-                2: FixedColumnWidth(80), // HSN
-                3: FixedColumnWidth(60), // Qty
-                4: FixedColumnWidth(80), // Rate
-                5: FixedColumnWidth(50), // Unit
-                6: FixedColumnWidth(55), // Disc
-                7: FixedColumnWidth(100), // Amount
-              },
-              children: [
-                TableRow(
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(0.5),
-                  ),
-                  children: [
-                    _thCell('Sl'),
-                    _thCell('Description of Goods', align: TextAlign.left),
-                    _thCell('HSN/SAC'),
-                    _thCell('Qty'),
-                    _thCell('Rate (₹)'),
-                    _thCell('Per'),
-                    _thCell('Disc %'),
-                    _thCell('Amount (₹)', align: TextAlign.right),
-                  ],
-                ),
-                for (int i = 0; i < invoice.items.length; i++)
-                  TableRow(
-                    children: [
-                      _tdCell('${i + 1}'),
-                      _tdCell(invoice.items[i].description, align: TextAlign.left, isBold: true),
-                      _tdCell(invoice.items[i].hsnSac),
-                      _tdCell(invoice.items[i].quantity.toStringAsFixed(0)),
-                      _tdCell(IndianCurrencyFormatter.format(invoice.items[i].rate, includeSymbol: false)),
-                      _tdCell(invoice.items[i].unit),
-                      _tdCell(invoice.items[i].discountPercent > 0
-                          ? '${invoice.items[i].discountPercent.toStringAsFixed(1)}%'
-                          : '-'),
-                      _tdCell(IndianCurrencyFormatter.format(invoice.items[i].taxableAmount, includeSymbol: false),
-                          align: TextAlign.right),
+                      Expanded(flex: 5, child: wordsAndBankSection),
+                      const SizedBox(width: 24),
+                      Expanded(flex: 5, child: totalsSummaryBox),
                     ],
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-
-            // Totals & Tax Summary
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 5,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Amount in Words:',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                      Text(invoice.amountInWords,
-                          style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic)),
-                      const SizedBox(height: 8),
-                      const Text('Tax in Words:',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                      Text(invoice.taxAmountInWords,
-                          style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic)),
-                      const SizedBox(height: 16),
-                      // Bank Details
-                      Text('Bank Name: ${comp.bankName}', style: const TextStyle(fontSize: 12)),
-                      Text('A/c No: ${comp.accountNumber} • IFSC: ${comp.ifscCode}',
-                          style: const TextStyle(fontSize: 12)),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 24),
-                Expanded(
-                  flex: 5,
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Column(
-                      children: [
-                        _summaryKV('Total Quantity', '${invoice.totalQuantity.toStringAsFixed(0)} PCS'),
-                        _summaryKV('Taxable Value', IndianCurrencyFormatter.format(invoice.taxableAmount)),
-                        if (invoice.cgstAmount > 0)
-                          _summaryKV('Central Tax (CGST)', IndianCurrencyFormatter.format(invoice.cgstAmount)),
-                        if (invoice.sgstAmount > 0)
-                          _summaryKV('State Tax (SGST)', IndianCurrencyFormatter.format(invoice.sgstAmount)),
-                        if (invoice.igstAmount > 0)
-                          _summaryKV('Integrated Tax (IGST)', IndianCurrencyFormatter.format(invoice.igstAmount)),
-                        if (invoice.otherCharges > 0)
-                          _summaryKV('Other Charges', IndianCurrencyFormatter.format(invoice.otherCharges)),
-                        if (invoice.roundOff != 0)
-                          _summaryKV('Rounding Adjustment', IndianCurrencyFormatter.format(invoice.roundOff)),
-                        const Divider(),
-                        _summaryKV(
-                          'Grand Total',
-                          IndianCurrencyFormatter.format(invoice.grandTotal),
-                          isBold: true,
-                          fontSize: 16,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -743,114 +838,149 @@ class _InvoiceDetailsScreenState extends ConsumerState<InvoiceDetailsScreen> {
     AsyncValue<List<dynamic>> paymentsAsync,
     String userId,
   ) {
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.history_edu, size: 20),
-                    const SizedBox(width: 8),
-                    const Text(
-                      'Payment History & Transactions',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                    ),
-                  ],
-                ),
-                if (invoice.outstandingAmount > 0.01 &&
-                    invoice.invoiceStatus != InvoiceRecordStatus.cancelled)
-                  FilledButton.tonalIcon(
-                    onPressed: () => RecordPaymentDialog.show(
-                      context,
-                      invoice: invoice,
-                      userId: userId,
-                    ),
-                    icon: const Icon(Icons.add, size: 16),
-                    label: const Text('Record Payment'),
-                  ),
-              ],
-            ),
-            const Divider(height: 24),
-            paymentsAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, _) => Text('Error loading payments: $err'),
-              data: (payments) {
-                if (payments.isEmpty) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Center(
-                      child: Text(
-                        'No payments recorded yet for this invoice.',
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                    ),
-                  );
-                }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isCompact = constraints.maxWidth < 550;
 
-                return Table(
-                  border: TableBorder.all(
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                    width: 0.5,
-                  ),
-                  columnWidths: const {
-                    0: FlexColumnWidth(2), // Date
-                    1: FlexColumnWidth(2), // Method
-                    2: FlexColumnWidth(2), // Amount
-                    3: FlexColumnWidth(3), // Ref
-                    4: FlexColumnWidth(2), // Notes
-                  },
-                  children: [
-                    TableRow(
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(0.4),
-                      ),
-                      children: [
-                        _thCell('Date'),
-                        _thCell('Payment Method'),
-                        _thCell('Amount', align: TextAlign.right),
-                        _thCell('Reference / UTR'),
-                        _thCell('Notes'),
-                      ],
-                    ),
-                    for (final p in payments)
-                      TableRow(
+        return Card(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+          ),
+          child: Padding(
+            padding: EdgeInsets.all(isCompact ? 14 : 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: [
+                      const Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          _tdCell('${p.paymentDate.day}/${p.paymentDate.month}/${p.paymentDate.year}'),
-                          _tdCell(p.paymentMethod),
-                          _tdCell(IndianCurrencyFormatter.format(p.amount), align: TextAlign.right, isBold: true),
-                          _tdCell(p.transactionReference ?? '-'),
-                          _tdCell(p.notes ?? '-'),
+                          Icon(Icons.history_edu, size: 20),
+                          SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Payment History & Transactions',
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                            ),
+                          ),
                         ],
                       ),
-                  ],
-                );
-              },
+                      if (invoice.outstandingAmount > 0.01 &&
+                          invoice.invoiceStatus != InvoiceRecordStatus.cancelled)
+                        FilledButton.tonalIcon(
+                          onPressed: () => RecordPaymentDialog.show(
+                            context,
+                            invoice: invoice,
+                            userId: userId,
+                          ),
+                          icon: const Icon(Icons.add, size: 16),
+                          label: const Text('Record Payment'),
+                        ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 24),
+                paymentsAsync.when(
+                  loading: () => const Center(child: CircularProgressIndicator()),
+                  error: (err, _) => Text('Error loading payments: $err'),
+                  data: (payments) {
+                    if (payments.isEmpty) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16),
+                        child: Center(
+                          child: Text(
+                            'No payments recorded yet for this invoice.',
+                            style: TextStyle(color: Colors.grey),
+                          ),
+                        ),
+                      );
+                    }
+
+                    return LayoutBuilder(
+                      builder: (context, tableConstraints) {
+                        final tableWidth = math.max(tableConstraints.maxWidth, 560.0);
+                        return SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: SizedBox(
+                            width: tableWidth,
+                            child: Table(
+                              border: TableBorder.all(
+                                color: Theme.of(context).colorScheme.outlineVariant,
+                                width: 0.5,
+                              ),
+                              columnWidths: const {
+                                0: FlexColumnWidth(2), // Date
+                                1: FlexColumnWidth(2), // Method
+                                2: FlexColumnWidth(2), // Amount
+                                3: FlexColumnWidth(3), // Ref
+                                4: FlexColumnWidth(2), // Notes
+                              },
+                              children: [
+                                TableRow(
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .surfaceContainerHighest
+                                        .withValues(alpha: 0.4),
+                                  ),
+                                  children: [
+                                    _thCell('Date'),
+                                    _thCell('Payment Method'),
+                                    _thCell('Amount', align: TextAlign.right),
+                                    _thCell('Reference / UTR'),
+                                    _thCell('Notes'),
+                                  ],
+                                ),
+                                for (final p in payments)
+                                  TableRow(
+                                    children: [
+                                      _tdCell('${p.paymentDate.day}/${p.paymentDate.month}/${p.paymentDate.year}'),
+                                      _tdCell(p.paymentMethod),
+                                      _tdCell(
+                                        IndianCurrencyFormatter.format(p.amount),
+                                        align: TextAlign.right,
+                                        isBold: true,
+                                      ),
+                                      _tdCell(p.transactionReference ?? '-'),
+                                      _tdCell(p.notes ?? '-'),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
-  Widget _rowKV(String k, String v, {bool isBold = false}) {
+  Widget _rowKV(String k, String v, {bool isBold = false, bool isCompact = false}) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 140,
+            width: isCompact ? 120 : 140,
             child: Text('$k:', style: const TextStyle(fontSize: 12, color: Colors.grey)),
           ),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               v,
@@ -871,13 +1001,16 @@ class _InvoiceDetailsScreenState extends ConsumerState<InvoiceDetailsScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            k,
-            style: TextStyle(
-              fontSize: fontSize,
-              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+          Expanded(
+            child: Text(
+              k,
+              style: TextStyle(
+                fontSize: fontSize,
+                fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+              ),
             ),
           ),
+          const SizedBox(width: 8),
           Text(
             v,
             style: TextStyle(
