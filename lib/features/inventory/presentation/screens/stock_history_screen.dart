@@ -120,7 +120,14 @@ class _StockHistoryScreenState extends ConsumerState<StockHistoryScreen> {
             child: transactionsAsync.when(
               loading: () => const LoadingWidget(message: 'Loading ledger audit trail...'),
               error: (err, _) => Center(
-                child: Text('Failed to load ledger: $err', style: AppTextStyles.bodyMedium.copyWith(color: AppColors.error)),
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: SelectableText(
+                    'Failed to load ledger: $err',
+                    textAlign: TextAlign.center,
+                    style: AppTextStyles.bodyMedium.copyWith(color: AppColors.error),
+                  ),
+                ),
               ),
               data: (txList) {
                 final filtered = _selectedType == 'ALL'

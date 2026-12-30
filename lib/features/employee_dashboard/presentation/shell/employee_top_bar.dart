@@ -6,6 +6,7 @@ import 'package:unity/app/theme/admin_theme_extension.dart';
 import 'package:unity/app/theme/theme_mode_provider.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/employee_dashboard/presentation/providers/employee_dashboard_provider.dart';
+import 'package:unity/features/notifications/presentation/screens/notifications_screen.dart';
 
 /// Modern Enterprise Top Bar for the Employee Terminal.
 /// Fully responsive on Android smartphones, tablets, and Windows desktop.
@@ -200,7 +201,11 @@ class EmployeeTopBar extends ConsumerWidget implements PreferredSizeWidget {
                   const SizedBox(width: 6),
                 ],
 
-                // 4. Quick Theme Switcher Popup Menu
+                // 4. Live In-App Notifications Bell
+                const NotificationBellButton(),
+                const SizedBox(width: 2),
+
+                // 5. Quick Theme Switcher Popup Menu
                 PopupMenuButton<ThemeMode>(
                   tooltip: 'Select Theme Mode',
                   icon: Icon(

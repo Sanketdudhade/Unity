@@ -45,6 +45,24 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
   String _selectedStatus = 'in_progress';
   bool _isSubmitting = false;
 
+  String _chipValueForStage(String status) {
+    switch (status.toUpperCase()) {
+      case 'IN_PROGRESS':
+        return 'in_progress';
+      case 'BLOCKED':
+      case 'REWORK_REQUIRED':
+        return 'paused';
+      case 'COMPLETED':
+        return 'completed';
+      case 'PENDING_APPROVAL':
+        return 'pending_approval';
+      case 'ASSIGNED':
+      case 'NOT_STARTED':
+      default:
+        return 'pending';
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -52,7 +70,7 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
     _selectedStage = widget.initialStage;
 
     if (_selectedStage != null) {
-      _selectedStatus = _selectedStage!.status.toLowerCase();
+      _selectedStatus = _chipValueForStage(_selectedStage!.status);
       _notesController.text = _selectedStage!.notes;
     } else if (_selectedTask != null) {
       _selectedStatus = _selectedTask!.status;
@@ -94,6 +112,7 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
       case 'completed':
         return 'Completed';
       case 'pending':
+        return 'Pending';
       case 'pending_approval':
         return 'Pending Approval / Sign-off';
       case 'assigned':
@@ -138,9 +157,11 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
         final upper = _selectedStatus.toUpperCase();
         final mappedStatus = upper == 'PAUSED'
             ? 'BLOCKED'
-            : (upper == 'PENDING' || (!isAdmin && upper == 'COMPLETED'))
-                ? 'PENDING_APPROVAL'
-                : upper;
+            : upper == 'PENDING'
+                ? (_selectedStage!.hasAssignedOperator ? 'ASSIGNED' : 'NOT_STARTED')
+                : (!isAdmin && upper == 'COMPLETED')
+                    ? 'PENDING_APPROVAL'
+                    : upper;
 
         await ref.read(productionRepositoryProvider).updateProcessStatus(
               orgId: orgId,
@@ -156,7 +177,9 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
           Navigator.pop(context);
           final statusLabel = mappedStatus == 'PENDING_APPROVAL'
               ? 'Pending Supervisor Approval'
-              : _formatStatusLabel(_selectedStatus);
+              : (upper == 'PENDING'
+                  ? 'Pending'
+                  : _formatStatusLabel(_selectedStatus));
           messenger.showSnackBar(
             SnackBar(
               content: Text(
@@ -223,7 +246,7 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
       if (matchingStage != null) {
         _selectedStage = matchingStage;
         _selectedTask = null;
-        _selectedStatus = _selectedStage!.status.toLowerCase();
+        _selectedStatus = _chipValueForStage(_selectedStage!.status);
         _notesController.text = _selectedStage!.notes;
       }
     }
@@ -232,7 +255,7 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
     if (_selectedStage == null && _selectedTask == null && widget.initialStage == null && widget.initialTask == null) {
       if (hasStages) {
         _selectedStage = assignedStages.first;
-        _selectedStatus = _selectedStage!.status.toLowerCase();
+        _selectedStatus = _chipValueForStage(_selectedStage!.status);
         _notesController.text = _selectedStage!.notes;
       } else if (hasTasks) {
         _selectedTask = allTasks.first;
@@ -354,7 +377,7 @@ class _UpdateTaskStatusDialogState extends ConsumerState<UpdateTaskStatusDialog>
                             final id = val.replaceFirst('stage_', '');
                             _selectedStage = assignedStages.firstWhere((s) => s.id == id);
                             _selectedTask = null;
-                            _selectedStatus = _selectedStage!.status.toLowerCase();
+                            _selectedStatus = _chipValueForStage(_selectedStage!.status);
                             _notesController.text = _selectedStage!.notes;
                           } else if (val.startsWith('task_')) {
                             final id = val.replaceFirst('task_', '');
