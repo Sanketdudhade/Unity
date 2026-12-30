@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:unity/core/constants/firestore_paths.dart';
 import 'package:unity/core/errors/app_exceptions.dart';
+import 'package:unity/features/notifications/data/repositories/notification_repository.dart';
 import 'package:unity/features/processes/data/models/process_step_model.dart';
 import 'package:unity/features/production/data/models/order_process_model.dart';
 import 'package:unity/features/production/data/models/bom_document_status.dart';
@@ -84,7 +85,38 @@ class ProductionRepository {
   }) async {
     final order = firestore.doc(FirestorePaths.productionOrderDoc(orgId, orderId));
     try {
+      String previousUid = '';
+      String orderNumber = '';
+      String productName = '';
+      try {
+        final orderSnap = await order.get();
+        final orderData = orderSnap.data() ?? const <String, dynamic>{};
+        previousUid = (orderData[document.assigneeUidField] as String? ?? '').trim();
+        orderNumber = orderData['orderNumber'] as String? ?? '';
+        productName = orderData['productName'] as String? ?? '';
+      } catch (_) {}
+
       await order.update(document.assignUpdate(uid: employeeUid, name: employeeName));
+
+      final nextUid = (employeeUid ?? '').trim();
+      if (nextUid.isNotEmpty && nextUid != previousUid) {
+        await NotificationRepository(firestore: firestore)
+            .createNotification(
+              orgId: orgId,
+              recipientUid: nextUid,
+              title: 'Document Task Assigned',
+              body: NotificationRepository.formatAssignmentBody(
+                productName: productName,
+                orderNumber: orderNumber,
+                detail: document.label,
+              ),
+              type: 'BOM_DOC_ASSIGNED',
+              orderId: orderId,
+              orderNumber: orderNumber,
+              productName: productName,
+            )
+            .catchError((_) {});
+      }
     } on FirebaseException catch (e) {
       throw DatabaseException(
         'Could not assign employee for ${document.label}: ${e.message}',
@@ -254,6 +286,25 @@ class ProductionRepository {
         );
 
         batch.set(processRef, process.toMap());
+        if (isAssigned) {
+          NotificationRepository.addNotificationToBatch(
+            firestore: firestore,
+            batch: batch,
+            orgId: orgId,
+            recipientUid: stepEmpUid,
+            title: 'New Stage Assigned',
+            body: NotificationRepository.formatAssignmentBody(
+              productName: order.productName,
+              orderNumber: order.orderNumber,
+              detail: 'Step ${step.sequence}: ${step.name}',
+            ),
+            type: 'STAGE_ASSIGNED',
+            orderId: orderRef.id,
+            orderNumber: order.orderNumber,
+            productName: order.productName,
+            processId: processRef.id,
+          );
+        }
       }
 
       await batch.commit();
@@ -313,6 +364,25 @@ class ProductionRepository {
           expectedDurationHours: step.defaultDurationHours,
         );
         batch.set(processRef, process.toMap());
+        if (stepEmpUid.isNotEmpty) {
+          NotificationRepository.addNotificationToBatch(
+            firestore: firestore,
+            batch: batch,
+            orgId: orgId,
+            recipientUid: stepEmpUid,
+            title: 'New Stage Assigned',
+            body: NotificationRepository.formatAssignmentBody(
+              productName: orderData['productName'] as String? ?? '',
+              orderNumber: orderData['orderNumber'] as String? ?? '',
+              detail: 'Step ${step.sequence}: ${step.name}',
+            ),
+            type: 'STAGE_ASSIGNED',
+            orderId: orderId,
+            orderNumber: orderData['orderNumber'] as String? ?? '',
+            productName: orderData['productName'] as String? ?? '',
+            processId: processRef.id,
+          );
+        }
       }
 
       batch.update(orderRef, {
@@ -382,6 +452,25 @@ class ProductionRepository {
           expectedDurationHours: step.defaultDurationHours,
         );
         batch.set(processRef, process.toMap());
+        if (stepEmpUid.isNotEmpty) {
+          NotificationRepository.addNotificationToBatch(
+            firestore: firestore,
+            batch: batch,
+            orgId: orgId,
+            recipientUid: stepEmpUid,
+            title: 'New Stage Assigned',
+            body: NotificationRepository.formatAssignmentBody(
+              productName: orderData['productName'] as String? ?? '',
+              orderNumber: orderData['orderNumber'] as String? ?? '',
+              detail: 'Step ${step.sequence}: ${step.name}',
+            ),
+            type: 'STAGE_ASSIGNED',
+            orderId: orderId,
+            orderNumber: orderData['orderNumber'] as String? ?? '',
+            productName: orderData['productName'] as String? ?? '',
+            processId: processRef.id,
+          );
+        }
       }
 
       batch.update(orderRef, {
@@ -439,7 +528,21 @@ class ProductionRepository {
           .doc(orderId);
 
       final currentDoc = await docRef.get();
-      final currentStatus = currentDoc.data()?['status'] as String? ?? 'NOT_STARTED';
+      final currentData = currentDoc.data() ?? const <String, dynamic>{};
+      final currentStatus = currentData['status'] as String? ?? 'NOT_STARTED';
+      final stageName = currentData['name'] as String? ?? 'Stage';
+      final stageSeq = (currentData['sequence'] as num?)?.toInt() ?? 0;
+
+      final previousUids = <String>{};
+      final prevList = currentData['assignedEmployeeUids'];
+      if (prevList is List) {
+        for (final raw in prevList) {
+          final uid = raw.toString().trim();
+          if (uid.isNotEmpty) previousUids.add(uid);
+        }
+      }
+      final prevSingle = (currentData['assignedEmployeeUid'] as String? ?? '').trim();
+      if (prevSingle.isNotEmpty) previousUids.add(prevSingle);
 
       final normalizedUids = <String>[];
       final normalizedNames = <String>[];
@@ -494,6 +597,19 @@ class ProductionRepository {
         }
       }
 
+      final newlyAssignedUids =
+          normalizedUids.where((uid) => !previousUids.contains(uid)).toList();
+      String orderNumber = '';
+      String productName = '';
+      if (newlyAssignedUids.isNotEmpty) {
+        try {
+          final orderSnap = await orderRef.get();
+          final orderData = orderSnap.data() ?? const <String, dynamic>{};
+          orderNumber = orderData['orderNumber'] as String? ?? '';
+          productName = orderData['productName'] as String? ?? '';
+        } catch (_) {}
+      }
+
       final batch = firestore.batch();
       batch.update(docRef, updates);
 
@@ -501,6 +617,27 @@ class ProductionRepository {
       batch.update(orderRef, {
         'updatedAt': FieldValue.serverTimestamp(),
       });
+
+      final stepLabel = stageSeq > 0 ? 'Step $stageSeq: $stageName' : stageName;
+      for (final uid in newlyAssignedUids) {
+        NotificationRepository.addNotificationToBatch(
+          firestore: firestore,
+          batch: batch,
+          orgId: orgId,
+          recipientUid: uid,
+          title: 'New Stage Assigned',
+          body: NotificationRepository.formatAssignmentBody(
+            productName: productName,
+            orderNumber: orderNumber,
+            detail: stepLabel,
+          ),
+          type: 'STAGE_ASSIGNED',
+          orderId: orderId,
+          orderNumber: orderNumber,
+          productName: productName,
+          processId: processId,
+        );
+      }
 
       await batch.commit();
     } on FirebaseException catch (e) {
@@ -1152,10 +1289,15 @@ class ProductionRepository {
           .doc(orderId);
       final docRef = orderRef.collection('processes').doc(processId);
 
+      String stageName = '';
+      int stageSeq = 0;
+
       await firestore.runTransaction((tx) async {
         final snap = await tx.get(docRef);
         if (!snap.exists) return;
         final data = snap.data() ?? {};
+        stageName = data['name'] as String? ?? '';
+        stageSeq = (data['sequence'] as num?)?.toInt() ?? 0;
         final existingList = (data['subProcesses'] as List<dynamic>?)
                 ?.map((e) => SubProcessModel.fromMap(Map<String, dynamic>.from(e as Map)))
                 .toList() ??
@@ -1168,6 +1310,41 @@ class ProductionRepository {
       });
 
       await orderRef.update({'updatedAt': FieldValue.serverTimestamp()}).catchError((_) {});
+
+      final assigneeUid = subProcess.assignedEmployeeUid.trim();
+      if (assigneeUid.isNotEmpty) {
+        String orderNumber = '';
+        String productName = '';
+        try {
+          final orderSnap = await orderRef.get();
+          final orderData = orderSnap.data() ?? const <String, dynamic>{};
+          orderNumber = orderData['orderNumber'] as String? ?? '';
+          productName = orderData['productName'] as String? ?? '';
+        } catch (_) {}
+
+        final stagePrefix = stageSeq > 0
+            ? 'Step $stageSeq: $stageName → ${subProcess.title}'
+            : (stageName.isNotEmpty
+                ? '$stageName → ${subProcess.title}'
+                : subProcess.title);
+        await NotificationRepository(firestore: firestore)
+            .createNotification(
+              orgId: orgId,
+              recipientUid: assigneeUid,
+              title: 'New Sub-Process Assigned',
+              body: NotificationRepository.formatAssignmentBody(
+                productName: productName,
+                orderNumber: orderNumber,
+                detail: stagePrefix,
+              ),
+              type: 'SUB_PROCESS_ASSIGNED',
+              orderId: orderId,
+              orderNumber: orderNumber,
+              productName: productName,
+              processId: processId,
+            )
+            .catchError((_) {});
+      }
     } on FirebaseException catch (e) {
       throw DatabaseException('Failed to add sub-process: ${e.message}', code: e.code);
     }

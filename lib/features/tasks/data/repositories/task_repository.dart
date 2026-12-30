@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:unity/core/constants/firestore_paths.dart';
 import 'package:unity/core/errors/app_exceptions.dart';
+import 'package:unity/features/notifications/data/repositories/notification_repository.dart';
 import 'package:unity/features/tasks/data/models/process_task_model.dart';
 
 /// Repository for managing shop-floor operations, assigned tasks, and status updates.
@@ -61,6 +62,24 @@ class TaskRepository {
     try {
       final collection = firestore.collection(FirestorePaths.processTasksCollection(orgId));
       await collection.add(task.toMap());
+
+      final assigneeUid = task.assignedToUid.trim();
+      if (assigneeUid.isNotEmpty) {
+        await NotificationRepository(firestore: firestore)
+            .createNotification(
+              orgId: orgId,
+              recipientUid: assigneeUid,
+              title: 'New Task Assigned',
+              body: NotificationRepository.formatAssignmentBody(
+                productName: task.title,
+                orderNumber: task.workOrder,
+                detail: task.stage,
+              ),
+              type: 'TASK_ASSIGNED',
+              orderNumber: task.workOrder,
+            )
+            .catchError((_) {});
+      }
     } on FirebaseException catch (e) {
       throw DatabaseException('Failed to create task: ${e.message}', code: e.code);
     }

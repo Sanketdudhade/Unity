@@ -197,24 +197,35 @@ class InventoryRepository {
   // ==========================================
 
   /// Streams the immutable transaction history.
+  /// Sorts client-side when filtered by [materialId] so no composite Firestore index is required.
   Stream<List<StockTransactionModel>> getTransactionsStream(
     String orgId, {
     String? materialId,
     int limit = 100,
   }) {
-    Query query = firestore
-        .collection(FirestorePaths.inventoryTransactionsCollection(orgId))
-        .orderBy('createdAt', descending: true)
-        .limit(limit);
-
-    if (materialId != null && materialId.isNotEmpty) {
-      query = query.where('materialId', isEqualTo: materialId);
-    }
+    final collection = firestore.collection(
+      FirestorePaths.inventoryTransactionsCollection(orgId),
+    );
+    final hasMaterialFilter = materialId != null && materialId.isNotEmpty;
+    final Query query = hasMaterialFilter
+        ? collection.where('materialId', isEqualTo: materialId).limit(limit)
+        : collection.orderBy('createdAt', descending: true).limit(limit);
 
     return query.snapshots().map((snapshot) {
-      return snapshot.docs
+      final list = snapshot.docs
           .map((doc) => StockTransactionModel.fromFirestore(doc))
           .toList();
+      if (hasMaterialFilter) {
+        list.sort((a, b) {
+          final aTime = a.createdAt;
+          final bTime = b.createdAt;
+          if (aTime == null && bTime == null) return 0;
+          if (aTime == null) return -1;
+          if (bTime == null) return 1;
+          return bTime.compareTo(aTime);
+        });
+      }
+      return list;
     });
   }
 

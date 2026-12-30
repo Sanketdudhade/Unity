@@ -5,6 +5,9 @@ import 'package:unity/app/router/route_names.dart';
 import 'package:unity/core/responsive/responsive.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/employee_dashboard/presentation/providers/employee_dashboard_provider.dart';
+import 'package:unity/features/notifications/data/models/app_notification_model.dart';
+import 'package:unity/features/notifications/presentation/providers/notification_providers.dart';
+import 'package:unity/features/notifications/presentation/screens/notifications_screen.dart';
 import 'employee_sidebar.dart';
 import 'employee_top_bar.dart';
 
@@ -30,6 +33,9 @@ class EmployeeShell extends ConsumerStatefulWidget {
 
 class _EmployeeShellState extends ConsumerState<EmployeeShell> {
   bool _isCollapsed = false;
+  bool _notificationsSeeded = false;
+  String _lastNotificationUserKey = '';
+  final Set<String> _seenNotificationIds = <String>{};
 
   void _toggleCollapse() {
     setState(() {
@@ -49,6 +55,59 @@ class _EmployeeShellState extends ConsumerState<EmployeeShell> {
     if (user != null && user.role.isAdmin) {
       return widget.child;
     }
+
+    final userKey = '${user?.organizationId ?? ''}:${user?.uid ?? ''}';
+    if (userKey != _lastNotificationUserKey) {
+      _lastNotificationUserKey = userKey;
+      _notificationsSeeded = false;
+      _seenNotificationIds.clear();
+    }
+
+    // Show a live in-app banner whenever a new unread notification arrives while signed in.
+    ref.listen<AsyncValue<List<AppNotificationModel>>>(
+      employeeNotificationsStreamProvider,
+      (previous, next) {
+        final items = next.asData?.value;
+        if (items == null) return;
+        if (!_notificationsSeeded) {
+          _notificationsSeeded = true;
+          _seenNotificationIds.addAll(items.map((n) => n.id));
+          return;
+        }
+        AppNotificationModel? newestUnread;
+        for (final item in items) {
+          if (_seenNotificationIds.add(item.id) &&
+              !item.isRead &&
+              newestUnread == null) {
+            newestUnread = item;
+          }
+        }
+        if (newestUnread != null && mounted) {
+          final messenger = ScaffoldMessenger.maybeOf(context);
+          if (messenger == null) return;
+          final msg = newestUnread.body.isNotEmpty
+              ? '${newestUnread.title}: ${newestUnread.body}'
+              : newestUnread.title;
+          messenger.showSnackBar(
+            SnackBar(
+              duration: const Duration(seconds: 5),
+              behavior: SnackBarBehavior.floating,
+              content: Text(
+                msg,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              action: SnackBarAction(
+                label: 'View',
+                onPressed: () {
+                  if (mounted) NotificationsScreen.show(context);
+                },
+              ),
+            ),
+          );
+        }
+      },
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {

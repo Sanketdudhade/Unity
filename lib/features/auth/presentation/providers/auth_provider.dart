@@ -72,6 +72,9 @@ class AuthState {
 class AuthNotifier extends Notifier<AuthState> {
   final AuthRepository? _injectedRepository;
   StreamSubscription? _authSubscription;
+  bool _isLoggingIn = false;
+  bool _isLoggingOut = false;
+  int _authEventToken = 0;
 
   AuthNotifier([this._injectedRepository]);
 
@@ -88,6 +91,7 @@ class AuthNotifier extends Notifier<AuthState> {
   AuthState build() {
     _initialize();
     ref.onDispose(() {
+      _authEventToken++;
       _authSubscription?.cancel();
     });
     return AuthState.initial();
@@ -97,20 +101,28 @@ class AuthNotifier extends Notifier<AuthState> {
     _authSubscription?.cancel();
     _authSubscription = _repository.authStateChanges.listen(
       (user) async {
+        // Explicit login/logout owns auth state transitions and sign-out cleanup;
+        // ignore overlapping authStateChanges events so _restoreSession cannot
+        // race with login() and call signOut() mid-flight.
+        if (_isLoggingIn || _isLoggingOut) return;
+        final token = ++_authEventToken;
         if (user == null) {
           state = AuthState.unauthenticated();
         } else {
-          await _restoreSession();
+          await _restoreSession(token);
         }
       },
       onError: (error) {
+        if (_isLoggingIn || _isLoggingOut) return;
         state = AuthState.error(ErrorHandler.getUserMessage(error));
       },
     );
   }
 
   /// Restores existing authenticated session and verifies custom claims and profile.
-  Future<void> _restoreSession() async {
+  Future<void> _restoreSession(int token) async {
+    bool isStale() =>
+        token != _authEventToken || _isLoggingIn || _isLoggingOut;
     try {
       final profile = await _repository
           .getAuthenticatedUserProfile(forceRefresh: true)
@@ -120,14 +132,18 @@ class AuthNotifier extends Notifier<AuthState> {
               'Session restoration timed out. Please sign in.',
             ),
           );
+      if (isStale()) return;
       state = AuthState.authenticated(profile);
     } on AccountInactiveException catch (e) {
+      if (isStale()) return;
       await _repository.signOut();
       state = AuthState.inactive(e.message);
     } on AppException catch (e) {
+      if (isStale()) return;
       await _repository.signOut();
       state = AuthState.error(e.message);
     } catch (e) {
+      if (isStale()) return;
       await _repository.signOut();
       state = AuthState.error(ErrorHandler.getUserMessage(e));
     }
@@ -145,6 +161,8 @@ class AuthNotifier extends Notifier<AuthState> {
       return false;
     }
 
+    _isLoggingIn = true;
+    _authEventToken++;
     state = AuthState.authenticating();
     debugPrint('[Auth] Attempting login for: $cleanEmail');
 
@@ -192,17 +210,23 @@ class AuthNotifier extends Notifier<AuthState> {
       await _repository.signOut();
       state = AuthState.error(ErrorHandler.getUserMessage(e));
       return false;
+    } finally {
+      _isLoggingIn = false;
     }
   }
 
   /// Logs out the user and clears session state.
   Future<void> logout() async {
+    _isLoggingOut = true;
+    _authEventToken++;
     try {
       state = AuthState.authenticating(state.user);
       await _repository.signOut();
       state = AuthState.unauthenticated();
     } catch (e) {
       state = AuthState.error(ErrorHandler.getUserMessage(e));
+    } finally {
+      _isLoggingOut = false;
     }
   }
 

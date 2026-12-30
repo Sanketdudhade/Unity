@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -11,6 +12,8 @@ import 'package:unity/features/auth/data/repositories/auth_repository.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 
 class MockAuthRepository extends Mock implements AuthRepository {}
+
+class MockFirebaseUser extends Mock implements User {}
 
 void main() {
   late MockAuthRepository mockRepository;
@@ -171,5 +174,115 @@ void main() {
       expect(container.read(authStateProvider).user, isNull);
       verify(() => mockRepository.signOut()).called(1);
     });
+
+    test(
+      'ignores authStateChanges while login is in flight so restoreSession cannot race or signOut',
+      () async {
+        final mockUser = MockFirebaseUser();
+        when(
+          () => mockRepository.signInWithEmailAndPassword(
+            email: 'admin@unity.com',
+            password: 'validPassword123',
+          ),
+        ).thenAnswer((_) async {
+          authStateController.add(mockUser);
+          await Future<void>.delayed(Duration.zero);
+        });
+        when(() => mockRepository.getAuthenticatedUserProfile(forceRefresh: true))
+            .thenAnswer((_) async {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          return testAdminUser;
+        });
+
+        final container = createContainer();
+        addTearDown(container.dispose);
+        // Ensure authStateChanges subscription is active before login.
+        container.read(authStateProvider);
+
+        final result = await container.read(authStateProvider.notifier).login(
+              email: 'admin@unity.com',
+              password: 'validPassword123',
+            );
+
+        expect(result, isTrue);
+        expect(container.read(authStateProvider).status, AuthStatus.authenticated);
+        verify(() => mockRepository.getAuthenticatedUserProfile(forceRefresh: true))
+            .called(1);
+        verifyNever(() => mockRepository.signOut());
+      },
+    );
+
+    test(
+      'inactive account state is not overwritten by authStateChanges(null) during login signOut',
+      () async {
+        when(
+          () => mockRepository.signInWithEmailAndPassword(
+            email: 'admin@unity.com',
+            password: 'validPassword123',
+          ),
+        ).thenAnswer((_) async {});
+        when(() => mockRepository.getAuthenticatedUserProfile(forceRefresh: true))
+            .thenThrow(const AccountInactiveException());
+        when(() => mockRepository.signOut()).thenAnswer((_) async {
+          authStateController.add(null);
+          await Future<void>.delayed(Duration.zero);
+        });
+
+        final container = createContainer();
+        addTearDown(container.dispose);
+        container.read(authStateProvider);
+
+        final result = await container.read(authStateProvider.notifier).login(
+              email: 'admin@unity.com',
+              password: 'validPassword123',
+            );
+
+        expect(result, isFalse);
+        expect(container.read(authStateProvider).status, AuthStatus.inactive);
+      },
+    );
+
+    test(
+      'stale restoreSession failure started before login does not sign out the new session',
+      () async {
+        final mockUser = MockFirebaseUser();
+        final staleProfile = Completer<AppUserModel>();
+        var callCount = 0;
+
+        when(
+          () => mockRepository.signInWithEmailAndPassword(
+            email: 'admin@unity.com',
+            password: 'validPassword123',
+          ),
+        ).thenAnswer((_) async {});
+        when(() => mockRepository.getAuthenticatedUserProfile(forceRefresh: true))
+            .thenAnswer((_) {
+          callCount++;
+          if (callCount == 1) return staleProfile.future;
+          return Future.value(testAdminUser);
+        });
+
+        final container = createContainer();
+        addTearDown(container.dispose);
+        container.read(authStateProvider);
+
+        // Start a slow session restoration before login.
+        authStateController.add(mockUser);
+        await Future<void>.delayed(Duration.zero);
+
+        final result = await container.read(authStateProvider.notifier).login(
+              email: 'admin@unity.com',
+              password: 'validPassword123',
+            );
+        expect(result, isTrue);
+
+        // Stale restoreSession fails afterward; must not signOut or clobber state.
+        staleProfile.completeError(const AuthException('stale timeout'));
+        await Future<void>.delayed(Duration.zero);
+
+        expect(container.read(authStateProvider).status, AuthStatus.authenticated);
+        verifyNever(() => mockRepository.signOut());
+      },
+    );
   });
 }

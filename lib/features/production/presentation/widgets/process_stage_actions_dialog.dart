@@ -1072,52 +1072,56 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          widget.process.isCompleted ? 'Log Audit Entry / Remarks' : 'Log Daily Output',
+                          widget.process.isCompleted
+                              ? 'Log Audit Entry / Remarks'
+                              : (isAdmin ? 'Log Daily Output' : 'Log Progress Notes'),
                           style: AppTextStyles.titleSmall.copyWith(color: textPrimary),
                         ),
                         const SizedBox(height: 10),
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            final stackFields = constraints.maxWidth < 290;
-                            final qtyField = TextFormField(
-                              controller: _deltaQtyController,
-                              keyboardType: TextInputType.number,
-                              style: TextStyle(color: textPrimary),
-                              decoration: InputDecoration(
-                                labelText: 'Produced Today *',
-                                suffixText: widget.order.unit,
-                                border: const OutlineInputBorder(),
-                              ),
-                            );
-                            final hoursField = TextFormField(
-                              controller: _hoursSpentController,
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              style: TextStyle(color: textPrimary),
-                              decoration: const InputDecoration(
-                                labelText: 'Hours Spent',
-                                suffixText: 'hrs',
-                                border: OutlineInputBorder(),
-                              ),
-                            );
-                            if (stackFields) {
-                              return Column(
+                        if (isAdmin) ...[
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final stackFields = constraints.maxWidth < 290;
+                              final qtyField = TextFormField(
+                                controller: _deltaQtyController,
+                                keyboardType: TextInputType.number,
+                                style: TextStyle(color: textPrimary),
+                                decoration: InputDecoration(
+                                  labelText: 'Produced Today *',
+                                  suffixText: widget.order.unit,
+                                  border: const OutlineInputBorder(),
+                                ),
+                              );
+                              final hoursField = TextFormField(
+                                controller: _hoursSpentController,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                style: TextStyle(color: textPrimary),
+                                decoration: const InputDecoration(
+                                  labelText: 'Hours Spent',
+                                  suffixText: 'hrs',
+                                  border: OutlineInputBorder(),
+                                ),
+                              );
+                              if (stackFields) {
+                                return Column(
+                                  children: [
+                                    qtyField,
+                                    const SizedBox(height: 10),
+                                    hoursField,
+                                  ],
+                                );
+                              }
+                              return Row(
                                 children: [
-                                  qtyField,
-                                  const SizedBox(height: 10),
-                                  hoursField,
+                                  Expanded(child: qtyField),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: hoursField),
                                 ],
                               );
-                            }
-                            return Row(
-                              children: [
-                                Expanded(child: qtyField),
-                                const SizedBox(width: 10),
-                                Expanded(child: hoursField),
-                              ],
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 10),
+                            },
+                          ),
+                          const SizedBox(height: 10),
+                        ],
                         TextFormField(
                           controller: _notesController,
                           maxLines: 2,
@@ -1172,7 +1176,11 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                                 ),
                                 child: _isSaving
                                     ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                    : Text(currentProcess.isCompleted ? 'Save Audit Entry' : 'Save Output Entry'),
+                                    : Text(
+                                        currentProcess.isCompleted
+                                            ? 'Save Audit Entry'
+                                            : (isAdmin ? 'Save Output Entry' : 'Save Progress Notes'),
+                                      ),
                               ),
                             ],
                           ),
@@ -1695,13 +1703,20 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
     if (user == null) return;
     final messenger = ScaffoldMessenger.of(context);
 
-    final delta = int.tryParse(_deltaQtyController.text.trim()) ?? 0;
-    final hours = double.tryParse(_hoursSpentController.text.trim());
+    final isAdmin = user.role.isAdmin;
+    final delta = isAdmin ? (int.tryParse(_deltaQtyController.text.trim()) ?? 0) : 0;
+    final hours = isAdmin ? double.tryParse(_hoursSpentController.text.trim()) : null;
     final notes = _notesController.text.trim();
 
     if (!markReworkDone && delta <= 0 && notes.isEmpty) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Please specify units produced or progress notes.')),
+        SnackBar(
+          content: Text(
+            isAdmin
+                ? 'Please specify units produced or progress notes.'
+                : 'Please enter progress notes.',
+          ),
+        ),
       );
       return;
     }
@@ -1748,8 +1763,12 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
           SnackBar(
             content: Text(
               markReworkDone
-                  ? 'Marked Rework Done & logged daily output (+$delta ${widget.order.unit})!'
-                  : 'Logged output: +$delta ${widget.order.unit}',
+                  ? (isAdmin
+                      ? 'Marked Rework Done & logged daily output (+$delta ${widget.order.unit})!'
+                      : 'Marked Rework Done & saved progress notes!')
+                  : (isAdmin
+                      ? 'Logged output: +$delta ${widget.order.unit}'
+                      : 'Progress notes saved.'),
             ),
             backgroundColor: AppColors.success,
             behavior: SnackBarBehavior.floating,

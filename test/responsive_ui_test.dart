@@ -30,6 +30,7 @@ import 'package:unity/features/bom/presentation/widgets/bom_mod_dialog.dart';
 import 'package:unity/features/bom/presentation/widgets/product_bom_viewer_sheet.dart';
 import 'package:unity/features/inventory/data/models/material_model.dart';
 import 'package:unity/features/inventory/presentation/providers/inventory_providers.dart';
+import 'package:unity/features/notifications/presentation/providers/notification_providers.dart';
 import 'package:unity/features/products/data/models/product_model.dart';
 import 'package:unity/features/products/presentation/providers/product_providers.dart';
 import 'package:unity/features/employee_dashboard/presentation/providers/employee_dashboard_provider.dart';
@@ -492,6 +493,7 @@ void main() {
               () => _FakeEmployeeAuthNotifier(AuthState.authenticated(employeeUser)),
             ),
             employeeSummaryMetricsProvider.overrideWithValue(const EmployeeSummaryMetrics.zero()),
+            employeeNotificationsStreamProvider.overrideWith((ref) => Stream.value(const [])),
           ],
           child: MaterialApp.router(
             theme: AppTheme.lightTheme,
@@ -797,6 +799,7 @@ void main() {
                     employeeAllAssignedProcessesStreamProvider.overrideWith((ref) => Stream.value(const [])),
                     tasksStreamProvider.overrideWith((ref) => Stream.value(const [])),
                     orderProcessesStreamProvider('order_1').overrideWith((ref) => Stream.value(const [])),
+                    employeeNotificationsStreamProvider.overrideWith((ref) => Stream.value(const [])),
                   ],
                   child: MediaQuery(
                     data: MediaQueryData(
