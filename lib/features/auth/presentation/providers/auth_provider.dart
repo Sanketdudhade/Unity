@@ -14,8 +14,14 @@ class AuthState {
   final AuthStatus status;
   final AppUserModel? user;
   final String? errorMessage;
+  final String? errorCode;
 
-  const AuthState({required this.status, this.user, this.errorMessage});
+  const AuthState({
+    required this.status,
+    this.user,
+    this.errorMessage,
+    this.errorCode,
+  });
 
   factory AuthState.initial() => const AuthState(status: AuthStatus.initial);
 
@@ -29,10 +35,18 @@ class AuthState {
       const AuthState(status: AuthStatus.unauthenticated);
 
   factory AuthState.inactive(String message) =>
-      AuthState(status: AuthStatus.inactive, errorMessage: message);
+      AuthState(
+        status: AuthStatus.inactive,
+        errorMessage: message,
+        errorCode: 'account-inactive',
+      );
 
-  factory AuthState.error(String message) =>
-      AuthState(status: AuthStatus.error, errorMessage: message);
+  factory AuthState.error(String message, {String? code}) =>
+      AuthState(
+        status: AuthStatus.error,
+        errorMessage: message,
+        errorCode: code,
+      );
 
   bool get isLoading =>
       status == AuthStatus.initial || status == AuthStatus.authenticating;
@@ -47,11 +61,16 @@ class AuthState {
     AuthStatus? status,
     AppUserModel? user,
     String? errorMessage,
+    String? errorCode,
+    bool clearErrorMessage = false,
   }) {
     return AuthState(
       status: status ?? this.status,
       user: user ?? this.user,
-      errorMessage: errorMessage ?? this.errorMessage,
+      errorMessage: clearErrorMessage
+          ? null
+          : (errorMessage ?? this.errorMessage),
+      errorCode: clearErrorMessage ? null : (errorCode ?? this.errorCode),
     );
   }
 
@@ -62,10 +81,15 @@ class AuthState {
           runtimeType == other.runtimeType &&
           status == other.status &&
           user == other.user &&
-          errorMessage == other.errorMessage;
+          errorMessage == other.errorMessage &&
+          errorCode == other.errorCode;
 
   @override
-  int get hashCode => status.hashCode ^ user.hashCode ^ errorMessage.hashCode;
+  int get hashCode =>
+      status.hashCode ^
+      user.hashCode ^
+      errorMessage.hashCode ^
+      errorCode.hashCode;
 }
 
 /// State notifier managing session state, credentials verification, and RBAC authorization.
@@ -141,7 +165,7 @@ class AuthNotifier extends Notifier<AuthState> {
     } on AppException catch (e) {
       if (isStale()) return;
       await _repository.signOut();
-      state = AuthState.error(e.message);
+      state = AuthState.error(e.message, code: e.code);
     } catch (e) {
       if (isStale()) return;
       await _repository.signOut();
@@ -153,11 +177,17 @@ class AuthNotifier extends Notifier<AuthState> {
   Future<bool> login({required String email, required String password}) async {
     final cleanEmail = email.trim();
     if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
-      state = AuthState.error('Please enter a valid email address.');
+      state = AuthState.error(
+        'Please enter a valid email address.',
+        code: 'invalid-email',
+      );
       return false;
     }
     if (password.isEmpty) {
-      state = AuthState.error('Please enter your password.');
+      state = AuthState.error(
+        'Please enter your password.',
+        code: 'wrong-password',
+      );
       return false;
     }
 
@@ -203,7 +233,7 @@ class AuthNotifier extends Notifier<AuthState> {
     } on AppException catch (e) {
       debugPrint('[Auth] AppException during login: ${e.message} (code: ${e.code})');
       await _repository.signOut();
-      state = AuthState.error(e.message);
+      state = AuthState.error(e.message, code: e.code);
       return false;
     } catch (e, stack) {
       debugPrint('[Auth] Unexpected error during login: $e\n$stack');
@@ -232,8 +262,8 @@ class AuthNotifier extends Notifier<AuthState> {
 
   /// Clears any active error banner.
   void clearError() {
-    if (state.errorMessage != null) {
-      state = state.copyWith(errorMessage: null);
+    if (state.errorMessage != null || state.errorCode != null) {
+      state = state.copyWith(clearErrorMessage: true);
     }
   }
 }
