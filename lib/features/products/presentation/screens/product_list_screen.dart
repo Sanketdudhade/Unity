@@ -12,6 +12,7 @@ import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/bom/presentation/widgets/product_bom_viewer_sheet.dart';
 import 'package:unity/features/products/data/models/product_model.dart';
 import 'package:unity/features/products/presentation/providers/product_providers.dart';
+import 'package:unity/features/products/presentation/widgets/customer_reference_field.dart';
 import 'package:unity/features/reports/presentation/screens/product_report_screen.dart';
 
 class ProductListScreen extends ConsumerStatefulWidget {
@@ -44,7 +45,7 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
     final dwgController = TextEditingController(text: existing?.drawingNumber ?? '');
     final revController = TextEditingController(text: existing?.revision ?? 'Rev A');
     final unitController = TextEditingController(text: existing?.unit ?? 'PCS');
-    final custController = TextEditingController(text: existing?.customerReference ?? '');
+    String selectedCustomer = existing?.customerReference.trim() ?? '';
     bool isSaving = false;
 
     showDialog(
@@ -114,54 +115,59 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                       validator: (v) => (v == null || v.trim().isEmpty) ? 'Name is required' : null,
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          flex: 2,
-                          child: TextFormField(
-                            controller: dwgController,
-                            decoration: const InputDecoration(
-                              labelText: 'Drawing Number',
-                              hintText: 'e.g. DWG-2026-A10',
-                            ),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final isCompact = constraints.maxWidth < 340;
+                        final dwgField = TextFormField(
+                          controller: dwgController,
+                          decoration: const InputDecoration(
+                            labelText: 'Drawing Number',
+                            hintText: 'e.g. DWG-2026-A10',
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 1,
-                          child: TextFormField(
-                            controller: revController,
-                            decoration: const InputDecoration(
-                              labelText: 'Revision',
-                            ),
+                        );
+                        final revField = TextFormField(
+                          controller: revController,
+                          decoration: const InputDecoration(
+                            labelText: 'Revision',
                           ),
-                        ),
-                      ],
+                        );
+                        final unitField = TextFormField(
+                          controller: unitController,
+                          decoration: const InputDecoration(
+                            labelText: 'Unit',
+                          ),
+                        );
+                        if (isCompact) {
+                          return Column(
+                            children: [
+                              dwgField,
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(child: revField),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: unitField),
+                                ],
+                              ),
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(flex: 2, child: dwgField),
+                            const SizedBox(width: 10),
+                            Expanded(flex: 1, child: revField),
+                            const SizedBox(width: 10),
+                            Expanded(flex: 1, child: unitField),
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          flex: 1,
-                          child: TextFormField(
-                            controller: unitController,
-                            decoration: const InputDecoration(
-                              labelText: 'Unit',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 2,
-                          child: TextFormField(
-                            controller: custController,
-                            decoration: const InputDecoration(
-                              labelText: 'Customer Reference',
-                              hintText: 'e.g. AeroTech Systems',
-                            ),
-                          ),
-                        ),
-                      ],
+                    CustomerReferenceField(
+                      value: selectedCustomer,
+                      enabled: !isSaving,
+                      onChanged: (val) => setDialogState(() => selectedCustomer = val),
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
@@ -198,7 +204,7 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                         drawingNumber: dwgController.text.trim(),
                         revision: revController.text.trim(),
                         unit: unitController.text.trim(),
-                        customerReference: custController.text.trim(),
+                        customerReference: selectedCustomer.trim(),
                         isActive: existing?.isActive ?? true,
                       );
 
