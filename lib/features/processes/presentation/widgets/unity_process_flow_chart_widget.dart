@@ -69,17 +69,20 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
     }
 
     final isDesktop = MediaQuery.sizeOf(context).width >= 900;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20.0),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: isDark ? const Color(0xFF152235) : Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+          color: isDark ? const Color(0xFF304155) : AppColors.border,
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -141,24 +144,28 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         _buildLegendItem(
+          context: context,
           color: const Color(0xFF64748B),
           label: 'Pending',
           count: liveOrderStages != null ? pendingCount : null,
           icon: Icons.radio_button_unchecked_rounded,
         ),
         _buildLegendItem(
+          context: context,
           color: const Color(0xFFD97706),
           label: 'Working',
           count: liveOrderStages != null ? workingCount : null,
           icon: Icons.sync_rounded,
         ),
         _buildLegendItem(
+          context: context,
           color: const Color(0xFF16A34A),
           label: 'Done',
           count: liveOrderStages != null ? doneCount : null,
           icon: Icons.check_circle_rounded,
         ),
         _buildLegendItem(
+          context: context,
           color: const Color(0xFFDC2626),
           label: 'Overdue',
           count: liveOrderStages != null ? overdueCount : null,
@@ -166,6 +173,7 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
         ),
         if (blockedCount > 0)
           _buildLegendItem(
+            context: context,
             color: const Color(0xFF991B1B),
             label: 'Blocked',
             count: blockedCount,
@@ -175,13 +183,16 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
     );
 
     final isNarrow = MediaQuery.sizeOf(context).width < 500;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: isDark ? const Color(0xFF0E1728) : const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+          color: isDark ? const Color(0xFF304155) : AppColors.border,
+        ),
       ),
       child: canAssign && onAssignAllStages != null
           ? (isNarrow
@@ -226,11 +237,13 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
   }
 
   Widget _buildLegendItem({
+    required BuildContext context,
     required Color color,
     required String label,
     int? count,
     required IconData icon,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -252,10 +265,10 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
         const SizedBox(width: 7),
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF334155),
+            color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155),
           ),
         ),
         if (count != null) ...[
@@ -417,7 +430,7 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
       ));
 
       if (r < rows.length - 1) {
-        children.add(_buildVerticalConnector(alignRight: isEven));
+        children.add(_buildVerticalConnector(context, alignRight: isEven));
       }
     }
 
@@ -464,7 +477,11 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
     );
   }
 
-  Widget _buildVerticalConnector({required bool alignRight}) {
+  Widget _buildVerticalConnector(
+    BuildContext context, {
+    required bool alignRight,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 24.0),
       child: Align(
@@ -472,13 +489,13 @@ class UnityProcessFlowChartWidget extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
-            color: const Color(0xFFE0E0E0),
+            color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE0E0E0),
             shape: BoxShape.circle,
           ),
-          child: const Icon(
+          child: Icon(
             Icons.arrow_downward_rounded,
             size: 22,
-            color: Color(0xFF455A64),
+            color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF455A64),
           ),
         ),
       ),
