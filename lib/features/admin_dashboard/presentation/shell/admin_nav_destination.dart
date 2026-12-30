@@ -28,6 +28,13 @@ class AdminNavDestination {
       selectedIcon: Icons.dashboard_rounded,
       group: 'Overview',
     ),
+    AdminNavDestination(
+      title: 'My Task',
+      route: RouteNames.adminMyTasks,
+      icon: Icons.assignment_outlined,
+      selectedIcon: Icons.assignment_rounded,
+      group: 'Overview',
+    ),
 
     // Operations Group
     AdminNavDestination(
@@ -95,6 +102,7 @@ class AdminNavDestination {
 
   static String getPageTitle(String location) {
     if (location.startsWith(RouteNames.adminDashboard)) return 'Production Overview';
+    if (location.startsWith(RouteNames.adminMyTasks)) return 'My Task';
     if (location.startsWith(RouteNames.adminProduction)) return 'Production & Batches';
     if (location.startsWith(RouteNames.adminInventory)) return 'Materials & Stock Master';
     if (location.startsWith(RouteNames.adminProducts)) return 'Product Catalog & Parts';
@@ -110,6 +118,9 @@ class AdminNavDestination {
   static String getPageSubtitle(String location) {
     if (location.startsWith(RouteNames.adminDashboard)) {
       return 'Live factory throughput, stage execution & stock health';
+    }
+    if (location.startsWith(RouteNames.adminMyTasks)) {
+      return 'Tasks, stages, and documents assigned to you';
     }
     if (location.startsWith(RouteNames.adminProduction)) {
       return 'Work orders, sequential stages & shop-floor assignments';

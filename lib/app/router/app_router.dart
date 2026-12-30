@@ -9,6 +9,7 @@ import 'package:unity/features/auth/presentation/screens/login_screen.dart';
 import 'package:unity/features/auth/presentation/screens/forgot_password_screen.dart';
 import 'package:unity/features/auth/presentation/screens/splash_screen.dart';
 import 'package:unity/features/employee_dashboard/presentation/screens/employee_dashboard_screen.dart';
+import 'package:unity/features/employee_dashboard/presentation/views/employee_tasks_view.dart';
 import 'package:unity/features/employees/presentation/screens/employee_list_screen.dart';
 import 'package:unity/features/inventory/presentation/screens/inventory_screen.dart';
 import 'package:unity/features/process_queries/presentation/screens/query_list_screen.dart';
@@ -141,6 +142,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: RouteNames.adminDashboard,
             builder: (context, state) => const AdminDashboardScreen(),
+          ),
+          GoRoute(
+            path: RouteNames.adminMyTasks,
+            builder: (context, state) => const EmployeeTasksView(),
           ),
           GoRoute(
             path: RouteNames.adminEmployees,

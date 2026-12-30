@@ -6,6 +6,7 @@ class RouteNames {
   static const String login = '/login';
   static const String forgotPassword = '/forgot-password';
   static const String adminDashboard = '/admin/dashboard';
+  static const String adminMyTasks = '/admin/my-tasks';
   static const String adminEmployees = '/admin/employees';
   static const String adminProducts = '/admin/products';
   static const String adminInventory = '/admin/inventory';
