@@ -90,34 +90,48 @@ class InventoryReportScreen extends ConsumerWidget {
                 padding: const EdgeInsets.all(16),
                 color: AppColors.surface,
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    Column(
-                      children: [
-                        Text('Total Materials', style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
-                        Text('${balances.length}', style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800)),
-                      ],
-                    ),
-                    Column(
-                      children: [
-                        Text('Optimal Stock', style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
-                        Text(
-                          '${balances.length - lowStockCount}',
-                          style: AppTextStyles.titleMedium.copyWith(color: AppColors.success, fontWeight: FontWeight.w800),
-                        ),
-                      ],
-                    ),
-                    Column(
-                      children: [
-                        Text('Low Stock Alerts', style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
-                        Text(
-                          '$lowStockCount',
-                          style: AppTextStyles.titleMedium.copyWith(
-                            color: lowStockCount > 0 ? AppColors.error : AppColors.success,
-                            fontWeight: FontWeight.w800,
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Text('Total Materials', textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('${balances.length}', style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800)),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Text('Optimal Stock', textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${balances.length - lowStockCount}',
+                              style: AppTextStyles.titleMedium.copyWith(color: AppColors.success, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Text('Low Stock Alerts', textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '$lowStockCount',
+                              style: AppTextStyles.titleMedium.copyWith(
+                                color: lowStockCount > 0 ? AppColors.error : AppColors.success,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -150,8 +164,15 @@ class InventoryReportScreen extends ConsumerWidget {
                           children: [
                             Row(
                               children: [
-                                Text(b.materialSku, style: AppTextStyles.labelSmall.copyWith(fontWeight: FontWeight.w700, fontFamily: 'monospace')),
-                                const Spacer(),
+                                Expanded(
+                                  child: Text(
+                                    b.materialSku,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyles.labelSmall.copyWith(fontWeight: FontWeight.w700, fontFamily: 'monospace'),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
                                 if (isLow)
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

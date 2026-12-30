@@ -12,6 +12,7 @@ import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/bom/presentation/widgets/product_bom_viewer_sheet.dart';
 import 'package:unity/features/products/data/models/product_model.dart';
 import 'package:unity/features/products/presentation/providers/product_providers.dart';
+import 'package:unity/features/reports/presentation/screens/product_report_screen.dart';
 
 class ProductListScreen extends ConsumerStatefulWidget {
   const ProductListScreen({super.key});
@@ -654,6 +655,23 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                                       side: BorderSide(
                                         color: prod.hasBom ? theme.colorScheme.primary : theme.colorScheme.outline,
                                       ),
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                                      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                    ),
+                                  ),
+                                  OutlinedButton.icon(
+                                    onPressed: () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => ProductReportScreen(initialProduct: prod),
+                                        ),
+                                      );
+                                    },
+                                    icon: const Icon(Icons.download_rounded, size: 14),
+                                    label: const Text('Export Report'),
+                                    style: OutlinedButton.styleFrom(
                                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                                       textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),

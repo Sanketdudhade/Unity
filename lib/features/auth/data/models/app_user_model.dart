@@ -11,8 +11,11 @@ class AppUserModel {
   final UserRole role;
   final String organizationId;
   final bool isActive;
+  final bool canManageInventory;
   final DateTime createdAt;
   final DateTime updatedAt;
+
+  bool get hasInventoryAccess => role.isAdmin || canManageInventory;
 
   const AppUserModel({
     required this.uid,
@@ -21,6 +24,7 @@ class AppUserModel {
     required this.role,
     required this.organizationId,
     required this.isActive,
+    this.canManageInventory = false,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -91,6 +95,9 @@ class AppUserModel {
       );
     }
 
+    // Optional delegated permission (defaults to false for backward compatibility)
+    final canManageInventory = map['canManageInventory'] == true;
+
     // 7. Created At & Updated At timestamps
     DateTime parseTimestamp(dynamic value, String fieldName) {
       if (value is Timestamp) {
@@ -116,6 +123,7 @@ class AppUserModel {
       role: role,
       organizationId: organizationId.trim(),
       isActive: isActive,
+      canManageInventory: canManageInventory,
       createdAt: createdAt,
       updatedAt: updatedAt,
     );
@@ -130,6 +138,7 @@ class AppUserModel {
       'role': role.value,
       'organizationId': organizationId,
       'isActive': isActive,
+      'canManageInventory': canManageInventory,
       'createdAt': Timestamp.fromDate(createdAt),
       'updatedAt': Timestamp.fromDate(updatedAt),
     };
@@ -142,6 +151,7 @@ class AppUserModel {
     UserRole? role,
     String? organizationId,
     bool? isActive,
+    bool? canManageInventory,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -152,6 +162,7 @@ class AppUserModel {
       role: role ?? this.role,
       organizationId: organizationId ?? this.organizationId,
       isActive: isActive ?? this.isActive,
+      canManageInventory: canManageInventory ?? this.canManageInventory,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -166,7 +177,8 @@ class AppUserModel {
           email == other.email &&
           role == other.role &&
           organizationId == other.organizationId &&
-          isActive == other.isActive;
+          isActive == other.isActive &&
+          canManageInventory == other.canManageInventory;
 
   @override
   int get hashCode =>
@@ -174,10 +186,11 @@ class AppUserModel {
       email.hashCode ^
       role.hashCode ^
       organizationId.hashCode ^
-      isActive.hashCode;
+      isActive.hashCode ^
+      canManageInventory.hashCode;
 
   @override
   String toString() {
-    return 'AppUserModel(uid: $uid, fullName: $fullName, email: $email, role: $role, org: $organizationId, active: $isActive)';
+    return 'AppUserModel(uid: $uid, fullName: $fullName, email: $email, role: $role, org: $organizationId, active: $isActive, canManageInventory: $canManageInventory)';
   }
 }

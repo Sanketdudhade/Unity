@@ -109,10 +109,13 @@ class _JobworkVendorEditorState extends State<JobworkVendorEditor> {
   Widget build(BuildContext context) {
     return AlertDialog(
       insetPadding: const EdgeInsets.all(16),
+      actionsOverflowButtonSpacing: 8,
       title: Text(_vendor.id.isEmpty ? 'Save new vendor' : 'Edit vendor'),
-      content: SizedBox(
-        width: 510,
-        child: SingleChildScrollView(
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 510),
+        child: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
           child: Form(
             key: _form,
             child: Column(
@@ -128,42 +131,83 @@ class _JobworkVendorEditorState extends State<JobworkVendorEditor> {
                 _field('Payment terms', _terms, (v) => _terms = v, required: true),
                 DropdownButtonFormField<String>(
                   initialValue: _process,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Usual jobwork process'),
                   items: const [
-                    DropdownMenuItem(value: 'M_G', child: Text('Milling & grinding')),
-                    DropdownMenuItem(value: 'W_C', child: Text('Wire cutting')),
-                    DropdownMenuItem(value: 'VMC', child: Text('VMC')),
+                    DropdownMenuItem(value: 'M_G', child: Text('Milling & grinding', overflow: TextOverflow.ellipsis)),
+                    DropdownMenuItem(value: 'W_C', child: Text('Wire cutting', overflow: TextOverflow.ellipsis)),
+                    DropdownMenuItem(value: 'VMC', child: Text('VMC', overflow: TextOverflow.ellipsis)),
                   ],
                   onChanged: _saving ? null : (v) => _process = v!,
                 ),
                 const SizedBox(height: 16),
                 const Text('M/G rates in Rs. per mm²', style: TextStyle(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 10),
-                for (final row in _rates)
-                  Row(
-                    key: ObjectKey(row),
-                    children: [
-                      for (var i = 0; i < 3; i++)
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 4),
-                            child: _field(
-                              const ['Grade', 'Milling', 'Grinding'][i],
-                              row[i],
-                              (v) => row[i] = v,
-                              required: true,
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final compact = constraints.maxWidth < 340;
+                    return Column(
+                      children: [
+                        for (final row in _rates)
+                          if (compact)
+                            Container(
+                              key: ObjectKey(row),
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                              ),
+                              child: Column(
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: _field('Grade', row[0], (v) => row[0] = v, required: true),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.remove_circle_outline),
+                                        tooltip: 'Remove grade',
+                                        onPressed: _saving || _rates.length == 1
+                                            ? null
+                                            : () => setState(() => _rates.remove(row)),
+                                      ),
+                                    ],
+                                  ),
+                                  _field('Milling', row[1], (v) => row[1] = v, required: true),
+                                  _field('Grinding', row[2], (v) => row[2] = v, required: true),
+                                ],
+                              ),
+                            )
+                          else
+                            Row(
+                              key: ObjectKey(row),
+                              children: [
+                                for (var i = 0; i < 3; i++)
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(right: 4),
+                                      child: _field(
+                                        const ['Grade', 'Milling', 'Grinding'][i],
+                                        row[i],
+                                        (v) => row[i] = v,
+                                        required: true,
+                                      ),
+                                    ),
+                                  ),
+                                IconButton(
+                                  icon: const Icon(Icons.remove_circle_outline),
+                                  tooltip: 'Remove grade',
+                                  onPressed: _saving || _rates.length == 1
+                                      ? null
+                                      : () => setState(() => _rates.remove(row)),
+                                ),
+                              ],
                             ),
-                          ),
-                        ),
-                      IconButton(
-                        icon: const Icon(Icons.remove_circle_outline),
-                        tooltip: 'Remove grade',
-                        onPressed: _saving || _rates.length == 1
-                            ? null
-                            : () => setState(() => _rates.remove(row)),
-                      ),
-                    ],
-                  ),
+                      ],
+                    );
+                  },
+                ),
                 TextButton.icon(
                   onPressed: _saving ? null : () => setState(() => _rates.add(['', '', ''])),
                   icon: const Icon(Icons.add),
@@ -174,6 +218,7 @@ class _JobworkVendorEditorState extends State<JobworkVendorEditor> {
               ],
             ),
           ),
+        ),
         ),
       ),
       actions: [

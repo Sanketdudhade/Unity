@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:unity/app/theme/admin_theme_extension.dart';
 import 'package:unity/core/widgets/loading_widget.dart';
 import 'package:unity/features/employee_dashboard/presentation/providers/employee_dashboard_provider.dart';
+import 'package:unity/features/employee_dashboard/presentation/widgets/assigned_bom_documents_section.dart';
+import 'package:unity/features/production/presentation/providers/production_providers.dart';
 import 'package:unity/features/tasks/presentation/providers/task_providers.dart';
 import 'package:unity/features/tasks/presentation/widgets/process_task_card.dart';
 
@@ -31,6 +33,7 @@ class EmployeeTasksView extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(tasksStreamProvider);
+        ref.invalidate(assignedBomDocumentOrdersProvider);
       },
       child: SingleChildScrollView(
         padding: EdgeInsets.all(isMobile ? 12 : 20),
@@ -59,7 +62,10 @@ class EmployeeTasksView extends ConsumerWidget {
 
             const SizedBox(height: 16),
 
-            // 2. Search & Filter Bar
+            // 2. Assigned Customer Documents (hidden when none are assigned)
+            const AssignedBomDocumentsSection(bottomSpacing: 16),
+
+            // 3. Search & Filter Bar
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(

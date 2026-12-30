@@ -53,9 +53,11 @@ class _BillingDashboardScreenState extends ConsumerState<BillingDashboardScreen>
         ? filteredInvoices.sublist(startIndex, endIndex)
         : <InvoiceModel>[];
 
+    final isMobile = MediaQuery.sizeOf(context).width < 600;
+
     return Scaffold(
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(isMobile ? 12 : 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -177,20 +179,15 @@ class _BillingDashboardScreenState extends ConsumerState<BillingDashboardScreen>
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final int crossAxisCount;
-        final double childAspectRatio;
 
         if (width >= 1200) {
           crossAxisCount = 5;
-          childAspectRatio = 1.6;
-        } else if (width >= 800) {
+        } else if (width >= 780) {
           crossAxisCount = 3;
-          childAspectRatio = 1.7;
-        } else if (width >= 500) {
+        } else if (width >= 480) {
           crossAxisCount = 2;
-          childAspectRatio = 1.65;
         } else {
           crossAxisCount = 1;
-          childAspectRatio = 2.4;
         }
 
         final cards = [
@@ -201,14 +198,23 @@ class _BillingDashboardScreenState extends ConsumerState<BillingDashboardScreen>
           _kpiCard('Overdue', '${kpis.overdueInvoices}', IndianCurrencyFormatter.format(kpis.overdueAmount), Colors.red, Icons.warning_amber),
         ];
 
-        return GridView.count(
-          crossAxisCount: crossAxisCount,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          childAspectRatio: childAspectRatio,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          children: cards,
+        const spacing = 12.0;
+        final cardWidth = (width - (spacing * (crossAxisCount - 1))) / crossAxisCount;
+
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: cards
+              .map(
+                (card) => SizedBox(
+                  width: cardWidth,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 104),
+                    child: card,
+                  ),
+                ),
+              )
+              .toList(),
         );
       },
     );
@@ -217,26 +223,32 @@ class _BillingDashboardScreenState extends ConsumerState<BillingDashboardScreen>
   Widget _kpiCard(String title, String mainVal, String subVal, Color color, IconData icon) {
     return Card(
       elevation: 0,
+      margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
@@ -248,21 +260,28 @@ class _BillingDashboardScreenState extends ConsumerState<BillingDashboardScreen>
               ],
             ),
             const SizedBox(height: 8),
-            Text(
-              mainVal,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: color,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                mainVal,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+                maxLines: 1,
               ),
             ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 3),
             Text(
               subVal,
               style: TextStyle(
                 fontSize: 11,
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
           ],
@@ -391,7 +410,7 @@ class _BillingDashboardScreenState extends ConsumerState<BillingDashboardScreen>
             side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: EdgeInsets.symmetric(horizontal: isNarrow ? 12 : 16, vertical: 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -432,42 +451,52 @@ class _BillingDashboardScreenState extends ConsumerState<BillingDashboardScreen>
                     ),
 
                     // Status Filter Dropdown
-                    DropdownButton<String>(
-                      value: filter.paymentStatusFilter,
-                      underline: const SizedBox.shrink(),
-                      items: const [
-                        DropdownMenuItem(value: 'ALL', child: Text('Status: All')),
-                        DropdownMenuItem(value: 'PAID', child: Text('Status: Paid')),
-                        DropdownMenuItem(value: 'PENDING', child: Text('Status: Pending')),
-                        DropdownMenuItem(value: 'PARTIAL', child: Text('Status: Partial')),
-                        DropdownMenuItem(value: 'OVERDUE', child: Text('Status: Overdue')),
-                      ],
-                      onChanged: (val) {
-                        if (val != null) {
-                          setState(() => _currentPage = 0);
-                          ref.read(billingFilterProvider.notifier).update((s) =>
-                              s.copyWith(paymentStatusFilter: val));
-                        }
-                      },
+                    SizedBox(
+                      width: isNarrow ? searchWidth : null,
+                      child: DropdownButton<String>(
+                        value: filter.paymentStatusFilter,
+                        isDense: true,
+                        isExpanded: isNarrow,
+                        underline: const SizedBox.shrink(),
+                        items: const [
+                          DropdownMenuItem(value: 'ALL', child: Text('Status: All', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'PAID', child: Text('Status: Paid', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'PENDING', child: Text('Status: Pending', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'PARTIAL', child: Text('Status: Partial', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'OVERDUE', child: Text('Status: Overdue', overflow: TextOverflow.ellipsis)),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() => _currentPage = 0);
+                            ref.read(billingFilterProvider.notifier).update((s) =>
+                                s.copyWith(paymentStatusFilter: val));
+                          }
+                        },
+                      ),
                     ),
 
                     // FY Filter Dropdown
-                    DropdownButton<String>(
-                      value: filter.financialYearFilter,
-                      underline: const SizedBox.shrink(),
-                      items: const [
-                        DropdownMenuItem(value: 'ALL', child: Text('FY: All')),
-                        DropdownMenuItem(value: '2026-27', child: Text('FY 2026-27')),
-                        DropdownMenuItem(value: '2025-26', child: Text('FY 2025-26')),
-                        DropdownMenuItem(value: '2024-25', child: Text('FY 2024-25')),
-                      ],
-                      onChanged: (val) {
-                        if (val != null) {
-                          setState(() => _currentPage = 0);
-                          ref.read(billingFilterProvider.notifier).update((s) =>
-                              s.copyWith(financialYearFilter: val));
-                        }
-                      },
+                    SizedBox(
+                      width: isNarrow ? searchWidth : null,
+                      child: DropdownButton<String>(
+                        value: filter.financialYearFilter,
+                        isDense: true,
+                        isExpanded: isNarrow,
+                        underline: const SizedBox.shrink(),
+                        items: const [
+                          DropdownMenuItem(value: 'ALL', child: Text('FY: All', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: '2026-27', child: Text('FY 2026-27', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: '2025-26', child: Text('FY 2025-26', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: '2024-25', child: Text('FY 2024-25', overflow: TextOverflow.ellipsis)),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() => _currentPage = 0);
+                            ref.read(billingFilterProvider.notifier).update((s) =>
+                                s.copyWith(financialYearFilter: val));
+                          }
+                        },
+                      ),
                     ),
 
                     if (hasAnyDate ||
@@ -574,9 +603,13 @@ class _BillingDashboardScreenState extends ConsumerState<BillingDashboardScreen>
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Invoice History ($totalItems)',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                Expanded(
+                  child: Text(
+                    'Invoice History ($totalItems)',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
                 ),
               ],
             ),
@@ -694,14 +727,15 @@ class _BillingDashboardScreenState extends ConsumerState<BillingDashboardScreen>
             const Divider(height: 1),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
                 children: [
                   Text(
                     'Page ${_currentPage + 1} of $maxPages',
                     style: const TextStyle(fontSize: 12),
                   ),
-                  const SizedBox(width: 8),
                   IconButton(
                     icon: const Icon(Icons.chevron_left),
                     onPressed: _currentPage > 0

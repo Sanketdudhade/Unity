@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:unity/core/constants/firestore_paths.dart';
 import 'package:unity/core/errors/app_exceptions.dart';
@@ -72,6 +73,104 @@ class ProductionRepository {
     } on FirebaseException catch (e) {
       throw DatabaseException('Could not update BOM document status: ${e.message}', code: e.code);
     }
+  }
+
+  Future<void> assignBomDocumentEmployee({
+    required String orgId,
+    required String orderId,
+    required BomDocument document,
+    required String? employeeUid,
+    required String? employeeName,
+  }) async {
+    final order = firestore.doc(FirestorePaths.productionOrderDoc(orgId, orderId));
+    try {
+      await order.update(document.assignUpdate(uid: employeeUid, name: employeeName));
+    } on FirebaseException catch (e) {
+      throw DatabaseException(
+        'Could not assign employee for ${document.label}: ${e.message}',
+        code: e.code,
+      );
+    }
+  }
+
+  /// Real-time stream of work orders where [employeeUid] is assigned to
+  /// either `Quotation issued` or `Customer PO received`.
+  /// Uses two single-field equality queries so no composite index is required
+  /// and assignments remain visible even when the employee is not assigned to
+  /// the BOM stage or the stage is already completed.
+  Stream<List<ProductionOrder>> streamAssignedBomDocumentOrders(
+    String orgId,
+    String employeeUid,
+  ) {
+    final cleanOrg = orgId.trim();
+    final cleanUid = employeeUid.trim();
+    if (cleanOrg.isEmpty || cleanUid.isEmpty) {
+      return Stream.value(const []);
+    }
+
+    final collection = firestore.collection(FirestorePaths.productionOrdersCollection(cleanOrg));
+    late final StreamController<List<ProductionOrder>> controller;
+    StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? quotationSub;
+    StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? poSub;
+    final quotationOrders = <String, ProductionOrder>{};
+    final poOrders = <String, ProductionOrder>{};
+    var quotationLoaded = false;
+    var poLoaded = false;
+
+    void emit() {
+      if (controller.isClosed || (!quotationLoaded && !poLoaded)) return;
+      final merged = <String, ProductionOrder>{...quotationOrders, ...poOrders}.values.toList()
+        ..sort((a, b) => (b.updatedAt ?? DateTime(2000)).compareTo(a.updatedAt ?? DateTime(2000)));
+      controller.add(merged);
+    }
+
+    void listenField(
+      String field,
+      Map<String, ProductionOrder> target,
+      void Function(StreamSubscription<QuerySnapshot<Map<String, dynamic>>>) assignSub,
+      void Function() markLoaded,
+    ) {
+      final sub = collection.where(field, isEqualTo: cleanUid).snapshots().listen(
+        (snapshot) {
+          target
+            ..clear()
+            ..addEntries(
+              snapshot.docs.map((doc) => MapEntry(doc.id, ProductionOrder.fromFirestore(doc))),
+            );
+          markLoaded();
+          emit();
+        },
+        onError: (Object error, StackTrace stack) {
+          if (!controller.isClosed) controller.addError(error, stack);
+        },
+      );
+      assignSub(sub);
+    }
+
+    controller = StreamController<List<ProductionOrder>>(
+      onListen: () {
+        listenField(
+          BomDocument.quotation.assigneeUidField,
+          quotationOrders,
+          (sub) => quotationSub = sub,
+          () => quotationLoaded = true,
+        );
+        listenField(
+          BomDocument.customerPo.assigneeUidField,
+          poOrders,
+          (sub) => poSub = sub,
+          () => poLoaded = true,
+        );
+      },
+      onCancel: () async {
+        await Future.wait([
+          if (quotationSub != null) quotationSub!.cancel(),
+          if (poSub != null) poSub!.cancel(),
+        ]);
+      },
+    );
+
+    return controller.stream;
   }
 
   /// Real-time stream of all snapshotted process stages for a specific order.

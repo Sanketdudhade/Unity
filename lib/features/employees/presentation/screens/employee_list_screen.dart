@@ -38,6 +38,7 @@ class _EmployeeListScreenState extends ConsumerState<EmployeeListScreen> {
     final emailController = TextEditingController();
     final passwordController = TextEditingController(text: 'Password123!');
     UserRole selectedRole = UserRole.employee;
+    bool canManageInventory = false;
     bool isSubmitting = false;
     bool obscurePassword = true;
 
@@ -159,6 +160,39 @@ class _EmployeeListScreenState extends ConsumerState<EmployeeListScreen> {
                                 if (val != null) setDialogState(() => selectedRole = val);
                               },
                       ),
+                      if (selectedRole == UserRole.employee) ...[
+                        const SizedBox(height: 12),
+                        Material(
+                          color: tokens.primarySoft,
+                          clipBehavior: Clip.antiAlias,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            side: BorderSide(
+                              color: theme.colorScheme.primary.withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: SwitchListTile(
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                            secondary: Icon(
+                              Icons.inventory_2_outlined,
+                              color: theme.colorScheme.primary,
+                              size: 20,
+                            ),
+                            title: const Text(
+                              'Materials & Stock Access',
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                            ),
+                            subtitle: const Text(
+                              'Add/edit materials, receive GRN, and issue stock',
+                              style: TextStyle(fontSize: 11.5),
+                            ),
+                            value: canManageInventory,
+                            onChanged: isSubmitting
+                                ? null
+                                : (val) => setDialogState(() => canManageInventory = val),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -185,6 +219,7 @@ class _EmployeeListScreenState extends ConsumerState<EmployeeListScreen> {
                               password: passwordController.text,
                               role: selectedRole,
                               organizationId: orgId,
+                              canManageInventory: selectedRole == UserRole.employee && canManageInventory,
                             );
 
                         if (ctx.mounted) Navigator.pop(ctx);
@@ -219,6 +254,78 @@ class _EmployeeListScreenState extends ConsumerState<EmployeeListScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _confirmToggleInventoryAccess(AppUserModel employee) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final theme = Theme.of(context);
+    final tokens = context.adminTokens;
+    final grantAccess = !employee.canManageInventory;
+    final action = grantAccess ? 'Grant' : 'Revoke';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: theme.colorScheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: theme.colorScheme.outline),
+        ),
+        title: Text(
+          '$action Materials & Stock Access',
+          style: TextStyle(fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface),
+        ),
+        content: Text(
+          grantAccess
+              ? 'Give ${employee.fullName} access to Materials & Stock in their Employee Terminal? They will be able to add/edit materials, receive stock (GRN), and issue stock.'
+              : 'Remove full Materials & Stock access from ${employee.fullName}? They will return to the standard Material Usage view.',
+          style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: grantAccess ? theme.colorScheme.primary : tokens.warning,
+              foregroundColor: Colors.white,
+            ),
+            child: Text('$action Access'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      try {
+        await ref.read(employeeRepositoryProvider).setInventoryAccess(
+              uid: employee.uid,
+              canManageInventory: grantAccess,
+              orgId: employee.organizationId,
+            );
+
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              grantAccess
+                  ? 'Granted Materials & Stock access to ${employee.fullName}.'
+                  : 'Revoked Materials & Stock access from ${employee.fullName}.',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      } catch (e) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('Error updating inventory access: $e'),
+            backgroundColor: tokens.danger,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
   }
 
   void _confirmToggleStatus(AppUserModel employee) async {
@@ -645,52 +752,152 @@ class _EmployeeListScreenState extends ConsumerState<EmployeeListScreen> {
                                   variant: employee.isActive ? StatusVariant.success : StatusVariant.error,
                                   icon: employee.isActive ? Icons.check_circle_outline_rounded : Icons.cancel_outlined,
                                 ),
+                                if (!isAdmin && employee.canManageInventory)
+                                  const StatusChip(
+                                    label: 'STOCK ACCESS',
+                                    variant: StatusVariant.info,
+                                    icon: Icons.inventory_2_outlined,
+                                  ),
                               ],
                             ),
                           ],
                         ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: 'Evaluate Efficiency & Strengths',
-                              icon: Icon(
-                                Icons.insights_rounded,
-                                color: theme.colorScheme.primary,
-                                size: 22,
-                              ),
-                              onPressed: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => EmployeeDetailsScreen(employee: employee),
+                        trailing: MediaQuery.sizeOf(context).width < 520
+                            ? PopupMenuButton<String>(
+                                tooltip: 'Employee Actions',
+                                onSelected: (action) {
+                                  switch (action) {
+                                    case 'evaluate':
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => EmployeeDetailsScreen(employee: employee),
+                                        ),
+                                      );
+                                      break;
+                                    case 'inventory':
+                                      _confirmToggleInventoryAccess(employee);
+                                      break;
+                                    case 'status':
+                                      _confirmToggleStatus(employee);
+                                      break;
+                                    case 'delete':
+                                      _confirmDeleteEmployee(employee);
+                                      break;
+                                  }
+                                },
+                                itemBuilder: (_) => [
+                                  const PopupMenuItem(
+                                    value: 'evaluate',
+                                    child: ListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: Icon(Icons.insights_rounded, size: 18),
+                                      title: Text('Evaluate Efficiency'),
+                                    ),
                                   ),
-                                );
-                              },
-                            ),
-                            if (!isSelf) ...[
-                              IconButton(
-                                tooltip: employee.isActive ? 'Deactivate Employee' : 'Reactivate Employee',
-                                icon: Icon(
-                                  employee.isActive ? Icons.toggle_on_rounded : Icons.toggle_off_rounded,
-                                  color: employee.isActive ? tokens.success : theme.colorScheme.onSurfaceVariant,
-                                  size: 34,
-                                ),
-                                onPressed: () => _confirmToggleStatus(employee),
+                                  if (!isAdmin)
+                                    PopupMenuItem(
+                                      value: 'inventory',
+                                      child: ListTile(
+                                        dense: true,
+                                        contentPadding: EdgeInsets.zero,
+                                        leading: Icon(
+                                          employee.canManageInventory
+                                              ? Icons.inventory_2_rounded
+                                              : Icons.inventory_2_outlined,
+                                          size: 18,
+                                        ),
+                                        title: Text(
+                                          employee.canManageInventory
+                                              ? 'Revoke Stock Access'
+                                              : 'Grant Stock Access',
+                                        ),
+                                      ),
+                                    ),
+                                  if (!isSelf) ...[
+                                    PopupMenuItem(
+                                      value: 'status',
+                                      child: ListTile(
+                                        dense: true,
+                                        contentPadding: EdgeInsets.zero,
+                                        leading: Icon(
+                                          employee.isActive ? Icons.block_rounded : Icons.check_circle_outline_rounded,
+                                          size: 18,
+                                        ),
+                                        title: Text(employee.isActive ? 'Deactivate' : 'Reactivate'),
+                                      ),
+                                    ),
+                                    const PopupMenuItem(
+                                      value: 'delete',
+                                      child: ListTile(
+                                        dense: true,
+                                        contentPadding: EdgeInsets.zero,
+                                        leading: Icon(Icons.delete_outline_rounded, size: 18, color: Colors.red),
+                                        title: Text('Delete', style: TextStyle(color: Colors.red)),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              )
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    tooltip: 'Evaluate Efficiency & Strengths',
+                                    icon: Icon(
+                                      Icons.insights_rounded,
+                                      color: theme.colorScheme.primary,
+                                      size: 22,
+                                    ),
+                                    onPressed: () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => EmployeeDetailsScreen(employee: employee),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  if (!isAdmin)
+                                    IconButton(
+                                      tooltip: employee.canManageInventory
+                                          ? 'Revoke Materials & Stock Access'
+                                          : 'Grant Materials & Stock Access',
+                                      icon: Icon(
+                                        employee.canManageInventory
+                                            ? Icons.inventory_2_rounded
+                                            : Icons.inventory_2_outlined,
+                                        color: employee.canManageInventory
+                                            ? theme.colorScheme.primary
+                                            : theme.colorScheme.onSurfaceVariant,
+                                        size: 22,
+                                      ),
+                                      onPressed: () => _confirmToggleInventoryAccess(employee),
+                                    ),
+                                  if (!isSelf) ...[
+                                    IconButton(
+                                      tooltip: employee.isActive ? 'Deactivate Employee' : 'Reactivate Employee',
+                                      icon: Icon(
+                                        employee.isActive ? Icons.toggle_on_rounded : Icons.toggle_off_rounded,
+                                        color: employee.isActive ? tokens.success : theme.colorScheme.onSurfaceVariant,
+                                        size: 34,
+                                      ),
+                                      onPressed: () => _confirmToggleStatus(employee),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    IconButton(
+                                      tooltip: 'Delete Employee',
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        color: Colors.red,
+                                        size: 22,
+                                      ),
+                                      onPressed: () => _confirmDeleteEmployee(employee),
+                                    ),
+                                  ],
+                                ],
                               ),
-                              const SizedBox(width: 4),
-                              IconButton(
-                                tooltip: 'Delete Employee',
-                                icon: const Icon(
-                                  Icons.delete_outline_rounded,
-                                  color: Colors.red,
-                                  size: 22,
-                                ),
-                                onPressed: () => _confirmDeleteEmployee(employee),
-                              ),
-                            ],
-                          ],
-                        ),
                       ),
                     );
                   },

@@ -35,6 +35,7 @@ class EmployeeRepository {
     required String password,
     required UserRole role,
     required String organizationId,
+    bool canManageInventory = false,
   }) async {
     FirebaseApp? secondaryApp;
     try {
@@ -55,6 +56,8 @@ class EmployeeRepository {
       // Update display name
       await userCred.user?.updateDisplayName(fullName.trim());
 
+      final effectiveInventoryAccess = role.isAdmin || canManageInventory;
+
       // Write profile to users/{uid}
       await firestore.collection(FirestorePaths.usersCollection).doc(uid).set({
         'uid': uid,
@@ -63,6 +66,7 @@ class EmployeeRepository {
         'role': role.value,
         'organizationId': organizationId,
         'isActive': true,
+        'canManageInventory': effectiveInventoryAccess,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
@@ -77,6 +81,7 @@ class EmployeeRepository {
         'department': role.isAdmin ? 'Management' : 'Shop-Floor Operations',
         'organizationId': organizationId,
         'isActive': true,
+        'canManageInventory': effectiveInventoryAccess,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
@@ -118,6 +123,39 @@ class EmployeeRepository {
       }
     } on FirebaseException catch (e) {
       throw DatabaseException('Failed to update employee status: ${e.message}', code: e.code);
+    }
+  }
+
+  /// Grants or revokes full Materials & Stock access for an employee.
+  Future<void> setInventoryAccess({
+    required String uid,
+    required bool canManageInventory,
+    String? orgId,
+  }) async {
+    try {
+      final batch = firestore.batch();
+      batch.update(
+        firestore.collection(FirestorePaths.usersCollection).doc(uid),
+        {
+          'canManageInventory': canManageInventory,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+      );
+
+      if (orgId != null && orgId.isNotEmpty) {
+        batch.set(
+          firestore.collection(FirestorePaths.employeesCollection(orgId)).doc(uid),
+          {
+            'canManageInventory': canManageInventory,
+            'updatedAt': FieldValue.serverTimestamp(),
+          },
+          SetOptions(merge: true),
+        );
+      }
+
+      await batch.commit();
+    } on FirebaseException catch (e) {
+      throw DatabaseException('Failed to update inventory access: ${e.message}', code: e.code);
     }
   }
 

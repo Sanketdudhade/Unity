@@ -116,7 +116,7 @@ class InventoryRepository {
           .doc(material.id)
           .update(material.toMap());
 
-      // Sync minimumStock & unit to balance record
+      // Sync minimumStock, location & unit to balance record
       final balanceLocId = '${material.id}_MAIN';
       await firestore
           .collection(FirestorePaths.inventoryBalancesCollection(orgId))
@@ -124,6 +124,7 @@ class InventoryRepository {
           .set({
         'materialSku': material.sku,
         'materialName': material.name,
+        'locationName': material.defaultLocation,
         'unit': material.unit,
         'unitScale': material.unitScale,
         'minimumStock': material.minimumStock,

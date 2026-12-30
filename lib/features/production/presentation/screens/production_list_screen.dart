@@ -1778,8 +1778,10 @@ class _ProductionListScreenState extends ConsumerState<ProductionListScreen>
                                         color: theme.colorScheme.onSurface,
                                       ),
                                     ),
-                                    const SizedBox(height: 8),
-                                    BomDocumentBadges(status: order.bomDocuments),
+                                    BomDocumentBadges(
+                                      status: order.bomDocuments,
+                                      padding: const EdgeInsets.only(top: 8),
+                                    ),
                                     const SizedBox(height: 10),
 
                                     SizedBox(

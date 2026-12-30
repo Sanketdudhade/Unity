@@ -144,40 +144,50 @@ class _QuotationListScreenState extends ConsumerState<QuotationListScreen> {
                 LayoutBuilder(
                   builder: (context, constraints) {
                     final w = constraints.maxWidth;
-                    final cols = w >= 1000 ? 4 : (w >= 550 ? 2 : 1);
-                    return GridView.count(
-                      crossAxisCount: cols,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      childAspectRatio: cols == 1 ? 2.6 : 1.9,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      children: [
-                        _KpiCard(
-                          label: 'Total Quotations',
-                          value: '${quotations.length}',
-                          sub: IndianCurrencyFormatter.format(totalValue),
-                          color: Colors.indigo,
-                        ),
-                        _KpiCard(
-                          label: 'Sent / Pending',
-                          value: '$sentCount',
-                          sub: 'Awaiting customer reply',
-                          color: const Color(0xFF2563EB),
-                        ),
-                        _KpiCard(
-                          label: 'Approved',
-                          value: '$approvedCount',
-                          sub: 'Ready for invoice / order',
-                          color: const Color(0xFF16A34A),
-                        ),
-                        _KpiCard(
-                          label: 'Converted',
-                          value: '$convertedCount',
-                          sub: 'Converted to GST Invoice',
-                          color: const Color(0xFF0F766E),
-                        ),
-                      ],
+                    final cols = w >= 1000 ? 4 : (w >= 520 ? 2 : 1);
+                    const spacing = 12.0;
+                    final cardWidth = (w - (spacing * (cols - 1))) / cols;
+                    final cards = [
+                      _KpiCard(
+                        label: 'Total Quotations',
+                        value: '${quotations.length}',
+                        sub: IndianCurrencyFormatter.format(totalValue),
+                        color: Colors.indigo,
+                      ),
+                      _KpiCard(
+                        label: 'Sent / Pending',
+                        value: '$sentCount',
+                        sub: 'Awaiting customer reply',
+                        color: const Color(0xFF2563EB),
+                      ),
+                      _KpiCard(
+                        label: 'Approved',
+                        value: '$approvedCount',
+                        sub: 'Ready for invoice / order',
+                        color: const Color(0xFF16A34A),
+                      ),
+                      _KpiCard(
+                        label: 'Converted',
+                        value: '$convertedCount',
+                        sub: 'Converted to GST Invoice',
+                        color: const Color(0xFF0F766E),
+                      ),
+                    ];
+
+                    return Wrap(
+                      spacing: spacing,
+                      runSpacing: spacing,
+                      children: cards
+                          .map(
+                            (card) => SizedBox(
+                              width: cardWidth,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(minHeight: 94),
+                                child: card,
+                              ),
+                            ),
+                          )
+                          .toList(),
                     );
                   },
                 ),
@@ -417,6 +427,7 @@ class _KpiCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       elevation: 0,
+      margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
@@ -424,14 +435,38 @@ class _KpiCard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(label, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
             const SizedBox(height: 4),
-            Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: color)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
             const SizedBox(height: 2),
-            Text(sub, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant), overflow: TextOverflow.ellipsis),
+            Text(
+              sub,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
           ],
         ),
       ),

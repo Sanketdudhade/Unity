@@ -38,6 +38,23 @@ void main() {
       expect(user.role, UserRole.employee);
       expect(user.role.isEmployee, isTrue);
       expect(user.role.isAdmin, isFalse);
+      expect(user.canManageInventory, isFalse);
+      expect(user.hasInventoryAccess, isFalse);
+    });
+
+    test('parses and serializes delegated canManageInventory flag', () {
+      final storekeeperMap = Map<String, dynamic>.from(validMap)
+        ..['role'] = 'EMPLOYEE'
+        ..['canManageInventory'] = true;
+
+      final storekeeper = AppUserModel.fromMap(storekeeperMap, 'user_123');
+      expect(storekeeper.canManageInventory, isTrue);
+      expect(storekeeper.hasInventoryAccess, isTrue);
+      expect(storekeeper.toMap()['canManageInventory'], isTrue);
+
+      final adminWithoutFlag = AppUserModel.fromMap(validMap, 'user_123');
+      expect(adminWithoutFlag.canManageInventory, isFalse);
+      expect(adminWithoutFlag.hasInventoryAccess, isTrue);
     });
 
     test('toMap converts model back to Firestore representation', () {

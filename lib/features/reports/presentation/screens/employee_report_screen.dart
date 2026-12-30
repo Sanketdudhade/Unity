@@ -139,26 +139,35 @@ class _EmployeeReportScreenState extends ConsumerState<EmployeeReportScreen> {
                         Expanded(
                           child: Column(
                             children: [
-                              Text('Total Staff', textAlign: TextAlign.center, style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
-                              Text('${employees.length}', style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800)),
+                              Text('Total Staff', textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('${employees.length}', style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800)),
+                              ),
                             ],
                           ),
                         ),
                         Expanded(
                           child: Column(
                             children: [
-                              Text('Stages Done', textAlign: TextAlign.center, style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
-                              Text('$totalCompletedStages', style: AppTextStyles.titleMedium.copyWith(color: AppColors.success, fontWeight: FontWeight.w800)),
+                              Text('Stages Done', textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('$totalCompletedStages', style: AppTextStyles.titleMedium.copyWith(color: AppColors.success, fontWeight: FontWeight.w800)),
+                              ),
                             ],
                           ),
                         ),
                         Expanded(
                           child: Column(
                             children: [
-                              Text('Avg Efficiency', textAlign: TextAlign.center, style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
-                              Text(
-                                avgOrgEff != null ? '${avgOrgEff.toStringAsFixed(0)}%' : '—',
-                                style: AppTextStyles.titleMedium.copyWith(color: AppColors.primary, fontWeight: FontWeight.w800),
+                              Text('Avg Efficiency', textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  avgOrgEff != null ? '${avgOrgEff.toStringAsFixed(0)}%' : '—',
+                                  style: AppTextStyles.titleMedium.copyWith(color: AppColors.primary, fontWeight: FontWeight.w800),
+                                ),
                               ),
                             ],
                           ),

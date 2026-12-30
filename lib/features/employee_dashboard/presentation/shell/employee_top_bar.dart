@@ -22,7 +22,7 @@ class EmployeeTopBar extends ConsumerWidget implements PreferredSizeWidget {
   @override
   Size get preferredSize => const Size.fromHeight(58);
 
-  String _getTabTitle(int tabIndex) {
+  String _getTabTitle(int tabIndex, {required bool hasInventoryAccess}) {
     switch (tabIndex) {
       case 0:
         return 'Production Terminal';
@@ -31,7 +31,7 @@ class EmployeeTopBar extends ConsumerWidget implements PreferredSizeWidget {
       case 2:
         return 'Assigned Work Tasks';
       case 3:
-        return 'Material Consumption';
+        return hasInventoryAccess ? 'Materials & Stock Master' : 'Material Consumption';
       case 4:
         return 'Floor Tickets & Support';
       case 5:
@@ -50,10 +50,15 @@ class EmployeeTopBar extends ConsumerWidget implements PreferredSizeWidget {
     final themeMode = ref.watch(themeModeProvider);
     final activeTab = ref.watch(employeeSelectedTabProvider);
     final isProfileRoute = currentPath.startsWith(RouteNames.profile);
-    final headerTitle = isProfileRoute ? 'My Profile' : _getTabTitle(activeTab);
+    final hasInventoryAccess = user?.hasInventoryAccess == true;
+    final headerTitle = isProfileRoute
+        ? 'My Profile'
+        : _getTabTitle(activeTab, hasInventoryAccess: hasInventoryAccess);
     final headerSubtitle = isProfileRoute
         ? 'Worker Profile • Credentials & Session'
-        : 'Shop-Floor Operations • Station Worker Workspace';
+        : (activeTab == 3 && hasInventoryAccess
+            ? 'Add/edit materials, receive GRN & issue stock'
+            : 'Shop-Floor Operations • Station Worker Workspace');
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isCompact = screenWidth < 600;
 

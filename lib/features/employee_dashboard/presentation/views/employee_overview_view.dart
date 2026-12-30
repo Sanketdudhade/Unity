@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:unity/app/theme/admin_theme_extension.dart';
 import 'package:unity/core/widgets/loading_widget.dart';
 import 'package:unity/features/employee_dashboard/presentation/providers/employee_dashboard_provider.dart';
+import 'package:unity/features/employee_dashboard/presentation/widgets/assigned_bom_documents_section.dart';
 import 'package:unity/features/employee_dashboard/presentation/widgets/assigned_stage_card.dart';
 import 'package:unity/features/employee_dashboard/presentation/widgets/employee_metric_card.dart';
 import 'package:unity/features/employee_dashboard/presentation/widgets/employee_welcome_header.dart';
@@ -71,6 +72,7 @@ class EmployeeOverviewView extends ConsumerWidget {
         ref.invalidate(tasksStreamProvider);
         ref.invalidate(employeeAssignedProcessesStreamProvider);
         ref.invalidate(productionOrdersStreamProvider);
+        ref.invalidate(assignedBomDocumentOrdersProvider);
       },
       child: SingleChildScrollView(
         padding: EdgeInsets.all(isMobile ? 12 : 20),
@@ -93,59 +95,73 @@ class EmployeeOverviewView extends ConsumerWidget {
             const SizedBox(height: 16),
 
             // 2. Performance Summary: 4 KPI Cards
-            GridView(
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: isSmallMobile ? 1 : (isMobile ? 2 : 4),
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                mainAxisExtent: (isSmallMobile ? 120.0 : (isMobile ? 126.0 : 134.0)) *
-                    MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.8),
-              ),
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              children: [
-                EmployeeMetricCard(
-                  title: 'Assigned Stages',
-                  value: '${metrics.assignedStagesCount}',
-                  subtitle: '${metrics.inProgressStagesCount} in progress now',
-                  icon: Icons.precision_manufacturing_rounded,
-                  accentColor: const Color(0xFF0F766E),
-                  onTap: () => ref.read(employeeSelectedTabProvider.notifier).state = 1,
-                  isLoading: stagesAsync.isLoading,
-                ),
-                EmployeeMetricCard(
-                  title: 'Active Tasks',
-                  value: '${metrics.activeTasksCount}',
-                  subtitle: 'Shop-floor operations',
-                  icon: Icons.play_arrow_rounded,
-                  accentColor: const Color(0xFF2563EB),
-                  onTap: () => ref.read(employeeSelectedTabProvider.notifier).state = 2,
-                  isLoading: allTasksAsync.isLoading,
-                ),
-                EmployeeMetricCard(
-                  title: 'Needs Attention',
-                  value: '${metrics.pendingOrPausedCount}',
-                  subtitle: 'Paused or blocked items',
-                  icon: Icons.warning_amber_rounded,
-                  accentColor: tokens.warning,
-                  onTap: () {
-                    ref.read(employeeTaskFilterProvider.notifier).state = 'Paused';
-                    ref.read(employeeSelectedTabProvider.notifier).state = 2;
-                  },
-                  isLoading: allTasksAsync.isLoading,
-                ),
-                EmployeeMetricCard(
-                  title: 'Completed',
-                  value: '${metrics.completedTasksCount}',
-                  subtitle: 'Operations signed off',
-                  icon: Icons.check_circle_outline_rounded,
-                  accentColor: tokens.success,
-                  onTap: () {
-                    ref.read(employeeSelectedTabProvider.notifier).state = 5;
-                  },
-                  isLoading: allTasksAsync.isLoading,
-                ),
-              ],
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final cols = isSmallMobile ? 1 : (isMobile ? 2 : 4);
+                const spacing = 12.0;
+                final cardWidth = (constraints.maxWidth - (spacing * (cols - 1))) / cols;
+                final cards = [
+                  EmployeeMetricCard(
+                    title: 'Assigned Stages',
+                    value: '${metrics.assignedStagesCount}',
+                    subtitle: '${metrics.inProgressStagesCount} in progress now',
+                    icon: Icons.precision_manufacturing_rounded,
+                    accentColor: const Color(0xFF0F766E),
+                    onTap: () => ref.read(employeeSelectedTabProvider.notifier).state = 1,
+                    isLoading: stagesAsync.isLoading,
+                  ),
+                  EmployeeMetricCard(
+                    title: 'Active Tasks',
+                    value: '${metrics.activeTasksCount}',
+                    subtitle: 'Shop-floor operations',
+                    icon: Icons.play_arrow_rounded,
+                    accentColor: const Color(0xFF2563EB),
+                    onTap: () => ref.read(employeeSelectedTabProvider.notifier).state = 2,
+                    isLoading: allTasksAsync.isLoading,
+                  ),
+                  EmployeeMetricCard(
+                    title: 'Needs Attention',
+                    value: '${metrics.pendingOrPausedCount}',
+                    subtitle: 'Paused or blocked items',
+                    icon: Icons.warning_amber_rounded,
+                    accentColor: tokens.warning,
+                    onTap: () {
+                      ref.read(employeeTaskFilterProvider.notifier).state = 'Paused';
+                      ref.read(employeeSelectedTabProvider.notifier).state = 2;
+                    },
+                    isLoading: allTasksAsync.isLoading,
+                  ),
+                  EmployeeMetricCard(
+                    title: 'Completed',
+                    value: '${metrics.completedTasksCount}',
+                    subtitle: 'Operations signed off',
+                    icon: Icons.check_circle_outline_rounded,
+                    accentColor: tokens.success,
+                    onTap: () {
+                      ref.read(employeeSelectedTabProvider.notifier).state = 5;
+                    },
+                    isLoading: allTasksAsync.isLoading,
+                  ),
+                ];
+
+                return Wrap(
+                  spacing: spacing,
+                  runSpacing: spacing,
+                  children: cards
+                      .map(
+                        (card) => SizedBox(
+                          width: cardWidth,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: isSmallMobile ? 104.0 : 112.0,
+                            ),
+                            child: card,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                );
+              },
             ),
 
             const SizedBox(height: 24),
@@ -204,7 +220,10 @@ class EmployeeOverviewView extends ConsumerWidget {
               const SizedBox(height: 20),
             ],
 
-            // 4. Manufacturing Station Queue (Assigned Stages List)
+            // 4. Assigned Customer Documents (hidden when none are assigned)
+            const AssignedBomDocumentsSection(),
+
+            // 5. Manufacturing Station Queue (Assigned Stages List)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [

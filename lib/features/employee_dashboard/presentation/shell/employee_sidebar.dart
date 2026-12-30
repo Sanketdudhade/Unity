@@ -201,19 +201,28 @@ class EmployeeSidebar extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
                 children: destinations.map((item) {
+                  final effectiveItem = (item.index == 3 && (user?.hasInventoryAccess == true))
+                      ? const EmployeeNavItem(
+                          index: 3,
+                          label: 'Materials & Stock',
+                          icon: Icons.inventory_2_outlined,
+                          activeIcon: Icons.inventory_2_rounded,
+                          tooltip: 'Add/edit materials, receive GRN & issue stock',
+                        )
+                      : item;
                   final isOnDashboard = currentPath == RouteNames.employeeDashboard;
-                  final isSelected = isOnDashboard && activeTab == item.index;
+                  final isSelected = isOnDashboard && activeTab == effectiveItem.index;
 
                   int badgeCount = 0;
-                  if (item.index == 1) badgeCount = metrics.assignedStagesCount;
-                  if (item.index == 2) badgeCount = metrics.activeTasksCount;
-                  if (item.index == 4) badgeCount = metrics.openTicketsCount;
-                  if (item.index == 5) badgeCount = metrics.completedTasksCount;
+                  if (effectiveItem.index == 1) badgeCount = metrics.assignedStagesCount;
+                  if (effectiveItem.index == 2) badgeCount = metrics.activeTasksCount;
+                  if (effectiveItem.index == 4) badgeCount = metrics.openTicketsCount;
+                  if (effectiveItem.index == 5) badgeCount = metrics.completedTasksCount;
 
                   return _buildNavItem(
                     context: context,
                     ref: ref,
-                    item: item,
+                    item: effectiveItem,
                     isSelected: isSelected,
                     isCollapsed: isCollapsed,
                     badgeCount: badgeCount,

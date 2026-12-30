@@ -201,10 +201,11 @@ class AssignedStageCard extends ConsumerWidget {
             ],
           ),
 
-          if (stage.isBomStage && order != null) ...[
-            const SizedBox(height: 8),
-            BomDocumentBadges(status: targetOrder.bomDocuments),
-          ],
+          if (stage.isBomStage && order != null)
+            BomDocumentBadges(
+              status: targetOrder.bomDocuments,
+              padding: const EdgeInsets.only(top: 8),
+            ),
 
           if (stage.resolvedAssignedUids.length > 1) ...[
             const SizedBox(height: 4),

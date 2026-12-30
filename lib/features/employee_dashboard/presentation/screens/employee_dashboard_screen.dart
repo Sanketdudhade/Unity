@@ -10,6 +10,7 @@ import 'package:unity/features/employee_dashboard/presentation/views/employee_ov
 import 'package:unity/features/employee_dashboard/presentation/views/employee_station_queue_view.dart';
 import 'package:unity/features/employee_dashboard/presentation/views/employee_tasks_view.dart';
 import 'package:unity/features/employee_dashboard/presentation/views/employee_tickets_view.dart';
+import 'package:unity/features/inventory/presentation/screens/inventory_screen.dart';
 
 /// Modern Enterprise Employee Workspace & Station Terminal.
 /// Conforms to UNITY Redesign Spec Section 3, 4, 5, 6, and 7.
@@ -48,7 +49,9 @@ class EmployeeDashboardScreen extends ConsumerWidget {
           ),
           IgnorePointer(
             ignoring: activeTab != 3,
-            child: const EmployeeMaterialsView(),
+            child: user.hasInventoryAccess
+                ? const InventoryScreen(isEmployeeMode: true)
+                : const EmployeeMaterialsView(),
           ),
           IgnorePointer(
             ignoring: activeTab != 4,

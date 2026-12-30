@@ -15,7 +15,9 @@ import 'package:unity/features/production/presentation/providers/production_prov
 import 'package:unity/features/tasks/presentation/providers/task_providers.dart';
 import 'package:unity/features/reports/presentation/screens/employee_report_screen.dart';
 import 'package:unity/features/reports/presentation/screens/inventory_report_screen.dart';
+import 'package:unity/features/reports/presentation/screens/product_report_screen.dart';
 import 'package:unity/features/reports/presentation/screens/production_report_screen.dart';
+import 'package:unity/features/reports/presentation/screens/working_status_chart_screen.dart';
 
 class ReportsScreen extends ConsumerWidget {
   const ReportsScreen({super.key});
@@ -167,7 +169,7 @@ class ReportsScreen extends ConsumerWidget {
 
                     // Detailed Audit Reports & CSV Export Section
                     Text(
-                      'Detailed Audit Reports & CSV Export',
+                      'Detailed Audit Reports & Data Export',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
@@ -177,102 +179,97 @@ class ReportsScreen extends ConsumerWidget {
                     const SizedBox(height: 12),
                     LayoutBuilder(
                       builder: (context, constraints) {
-                        final isMobile = constraints.maxWidth < 480;
+                        final isMobile = constraints.maxWidth < 520;
+                        final tiles = [
+                          _QuickReportExportTile(
+                            title: 'Working Status Chart',
+                            subtitle: 'Stage Matrix, Pending Tasks & Excel',
+                            icon: Icons.grid_on_rounded,
+                            color: theme.colorScheme.primary,
+                            isHorizontal: isMobile,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const WorkingStatusChartScreen()),
+                              );
+                            },
+                          ),
+                          _QuickReportExportTile(
+                            title: 'Product-Wise Report',
+                            subtitle: 'BOM, Orders, Stages & Costs',
+                            icon: Icons.category_rounded,
+                            color: tokens.success,
+                            isHorizontal: isMobile,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const ProductReportScreen()),
+                              );
+                            },
+                          ),
+                          _QuickReportExportTile(
+                            title: 'Production Orders',
+                            subtitle: 'Throughput & Progress',
+                            icon: Icons.precision_manufacturing_rounded,
+                            color: theme.colorScheme.primary,
+                            isHorizontal: isMobile,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const ProductionReportScreen()),
+                              );
+                            },
+                          ),
+                          _QuickReportExportTile(
+                            title: 'Inventory Balances',
+                            subtitle: 'Safety Stock & SKUs',
+                            icon: Icons.inventory_2_rounded,
+                            color: tokens.warning,
+                            isHorizontal: isMobile,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const InventoryReportScreen()),
+                              );
+                            },
+                          ),
+                          _QuickReportExportTile(
+                            title: 'Workforce Efficiency',
+                            subtitle: 'Efficiency, Strengths & Staff',
+                            icon: Icons.people_rounded,
+                            color: tokens.info,
+                            isHorizontal: isMobile,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const EmployeeReportScreen()),
+                              );
+                            },
+                          ),
+                        ];
+
                         if (isMobile) {
                           return Column(
                             children: [
-                              _QuickReportExportTile(
-                                title: 'Production Orders',
-                                subtitle: 'Throughput & Progress',
-                                icon: Icons.precision_manufacturing_rounded,
-                                color: theme.colorScheme.primary,
-                                isHorizontal: true,
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(builder: (_) => const ProductionReportScreen()),
-                                  );
-                                },
-                              ),
-                              const SizedBox(height: 8),
-                              _QuickReportExportTile(
-                                title: 'Inventory Balances',
-                                subtitle: 'Safety Stock & SKUs',
-                                icon: Icons.inventory_2_rounded,
-                                color: tokens.warning,
-                                isHorizontal: true,
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(builder: (_) => const InventoryReportScreen()),
-                                  );
-                                },
-                              ),
-                              const SizedBox(height: 8),
-                              _QuickReportExportTile(
-                                title: 'Workforce Efficiency',
-                                subtitle: 'Efficiency, Strengths & Staff',
-                                icon: Icons.people_rounded,
-                                color: tokens.info,
-                                isHorizontal: true,
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(builder: (_) => const EmployeeReportScreen()),
-                                  );
-                                },
-                              ),
+                              for (int i = 0; i < tiles.length; i++) ...[
+                                if (i > 0) const SizedBox(height: 8),
+                                tiles[i],
+                              ],
                             ],
                           );
                         }
 
-                        return Row(
-                          children: [
-                            Expanded(
-                              child: _QuickReportExportTile(
-                                title: 'Production Orders',
-                                subtitle: 'Throughput & Progress',
-                                icon: Icons.precision_manufacturing_rounded,
-                                color: theme.colorScheme.primary,
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(builder: (_) => const ProductionReportScreen()),
-                                  );
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _QuickReportExportTile(
-                                title: 'Inventory Balances',
-                                subtitle: 'Safety Stock & SKUs',
-                                icon: Icons.inventory_2_rounded,
-                                color: tokens.warning,
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(builder: (_) => const InventoryReportScreen()),
-                                  );
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _QuickReportExportTile(
-                                title: 'Workforce Efficiency',
-                                subtitle: 'Efficiency, Strengths & Staff',
-                                icon: Icons.people_rounded,
-                                color: tokens.info,
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(builder: (_) => const EmployeeReportScreen()),
-                                  );
-                                },
-                              ),
-                            ),
-                          ],
+                        final cols = constraints.maxWidth >= 1120
+                            ? 5
+                            : (constraints.maxWidth >= 720 ? 3 : 2);
+                        const spacing = 12.0;
+                        final itemWidth = (constraints.maxWidth - (spacing * (cols - 1))) / cols;
+                        return Wrap(
+                          spacing: spacing,
+                          runSpacing: spacing,
+                          children: tiles
+                              .map((tile) => SizedBox(width: itemWidth, child: tile))
+                              .toList(),
                         );
                       },
                     ),
@@ -367,28 +364,43 @@ class ReportsScreen extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _ReportCard(
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final cards = [
+                          _ReportCard(
                             title: 'Active Work Orders',
                             count: '$activeOrdersCount',
                             subtitle: 'In production & scheduled',
                             icon: Icons.precision_manufacturing_rounded,
                             color: tokens.info,
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _ReportCard(
+                          _ReportCard(
                             title: 'Completed Batches',
                             count: '$completedOrdersCount',
                             subtitle: 'Quality inspected & closed',
                             icon: Icons.check_circle_rounded,
                             color: tokens.success,
                           ),
-                        ),
-                      ],
+                        ];
+                        if (constraints.maxWidth < 380) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              cards[0],
+                              const SizedBox(height: 12),
+                              cards[1],
+                            ],
+                          );
+                        }
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: cards[0]),
+                            const SizedBox(width: 12),
+                            Expanded(child: cards[1]),
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: 24),
 
@@ -455,19 +467,20 @@ class ReportsScreen extends ConsumerWidget {
                             ...materials.where((m) => m.isLowStock).map((item) {
                               return Padding(
                                 padding: const EdgeInsets.symmetric(vertical: 4),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                child: Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
+                                  runSpacing: 4,
                                   children: [
-                                    Expanded(
-                                      child: Text(
-                                        '[${item.sku}] ${item.name}',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          color: theme.colorScheme.onSurface,
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
+                                    Text(
+                                      '[${item.sku}] ${item.name}',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: theme.colorScheme.onSurface,
                                       ),
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                     StatusChip(
                                       label: '${item.quantity.toStringAsFixed(1)} / min ${item.minStockLevel.toStringAsFixed(1)} ${item.unit}',
@@ -648,18 +661,24 @@ class _ExecutiveStat extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: isAlert ? const Color(0xFFFBBF24) : Colors.white,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: isAlert ? const Color(0xFFFBBF24) : Colors.white,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
           const SizedBox(height: 2),
           Text(
             label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: Colors.white70,
               fontSize: 11,
