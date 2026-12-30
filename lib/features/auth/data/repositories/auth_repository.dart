@@ -31,8 +31,12 @@ class AuthRepository {
       );
     } on FirebaseAuthException catch (e) {
       switch (e.code) {
+        case 'invalid-email':
+          throw AuthException.invalidEmail();
         case 'user-not-found':
+          throw AuthException.userNotFound();
         case 'wrong-password':
+          throw AuthException.wrongPassword();
         case 'invalid-credential':
           throw AuthException.invalidCredentials();
         case 'user-disabled':

@@ -65,6 +65,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final errorBg = isDark
         ? errorColor.withValues(alpha: 0.14)
         : AppColors.errorLight;
+    final emailError = (authState.errorCode == 'user-not-found' ||
+            authState.errorCode == 'invalid-email')
+        ? authState.errorMessage
+        : null;
+    final passwordError = authState.errorCode == 'wrong-password'
+        ? authState.errorMessage
+        : null;
+    final bannerError =
+        (authState.errorMessage != null &&
+                emailError == null &&
+                passwordError == null)
+            ? authState.errorMessage
+            : null;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -136,8 +149,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                         const SizedBox(height: 28),
 
-                        // Error Banner
-                        if (authState.errorMessage != null) ...[
+                        // Error Banner (shown for non-field errors such as invalid-credentials / network / disabled)
+                        if (bannerError != null) ...[
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 14,
@@ -158,7 +171,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
-                                    authState.errorMessage!,
+                                    bannerError,
                                     style: AppTextStyles.bodySmall.copyWith(
                                       color: errorColor,
                                       fontWeight: FontWeight.w600,
@@ -197,9 +210,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           autocorrect: false,
                           enabled: !isSubmitting,
                           textInputAction: TextInputAction.next,
+                          onChanged: (_) =>
+                              ref.read(authStateProvider.notifier).clearError(),
                           style: TextStyle(color: textPrimary),
                           decoration: InputDecoration(
                             hintText: 'name@organization.com',
+                            errorText: emailError,
+                            errorMaxLines: 2,
                             prefixIcon: Icon(
                               Icons.mail_outline_rounded,
                               size: 20,
@@ -232,10 +249,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           obscureText: _obscurePassword,
                           enabled: !isSubmitting,
                           textInputAction: TextInputAction.done,
+                          onChanged: (_) =>
+                              ref.read(authStateProvider.notifier).clearError(),
                           onFieldSubmitted: (_) => _handleLogin(),
                           style: TextStyle(color: textPrimary),
                           decoration: InputDecoration(
                             hintText: '••••••••',
+                            errorText: passwordError,
+                            errorMaxLines: 2,
                             prefixIcon: Icon(
                               Icons.lock_outline_rounded,
                               size: 20,

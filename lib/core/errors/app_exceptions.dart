@@ -24,13 +24,18 @@ class AuthException extends AppException {
   );
 
   factory AuthException.userNotFound() => const AuthException(
-    'No account found with this email address.',
+    'Wrong email. No account found with this email address.',
     code: 'user-not-found',
   );
 
   factory AuthException.wrongPassword() => const AuthException(
-    'Incorrect password. Please verify and try again.',
+    'Wrong password. Please try again.',
     code: 'wrong-password',
+  );
+
+  factory AuthException.invalidEmail() => const AuthException(
+    'Wrong email format. Please enter a valid email address.',
+    code: 'invalid-email',
   );
 
   factory AuthException.tooManyRequests() => const AuthException(
