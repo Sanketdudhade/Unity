@@ -105,6 +105,18 @@ final bomDocumentsProvider = StreamProvider.autoDispose.family<BomDocumentStatus
   return ref.watch(productionRepositoryProvider).streamBomDocuments(orgId, orderId);
 });
 
+/// Work orders where the signed-in employee is specifically assigned to
+/// `Quotation issued` or `Customer PO received`.
+final assignedBomDocumentOrdersProvider = StreamProvider.autoDispose<List<ProductionOrder>>((ref) {
+  final user = ref.watch(authStateProvider).user;
+  if (user == null || user.organizationId.isEmpty || user.uid.isEmpty) {
+    return Stream.value(const []);
+  }
+  return ref
+      .watch(productionRepositoryProvider)
+      .streamAssignedBomDocumentOrders(user.organizationId, user.uid);
+});
+
 /// Real-time stream of all snapshotted processes for a single order.
 final orderProcessesStreamProvider = StreamProvider.family<List<OrderProcessModel>, String>((ref, orderId) {
   final authState = ref.watch(authStateProvider);

@@ -6,6 +6,7 @@ import 'package:unity/core/constants/app_enums.dart';
 import 'package:unity/core/utils/date_utils.dart';
 import 'package:unity/core/widgets/loading_widget.dart';
 import 'package:unity/features/auth/data/models/app_user_model.dart';
+import 'package:unity/features/employees/presentation/providers/employee_providers.dart';
 import 'package:unity/features/production/data/models/production_workflows.dart';
 import 'package:unity/features/production/presentation/providers/production_providers.dart';
 import 'package:unity/features/reports/data/employee_efficiency_calculator.dart';
@@ -29,11 +30,55 @@ class EmployeeDetailsScreen extends ConsumerStatefulWidget {
 
 class _EmployeeDetailsScreenState extends ConsumerState<EmployeeDetailsScreen> {
   late String _workflowFilter;
+  late bool _canManageInventory;
+  bool _savingInventoryAccess = false;
 
   @override
   void initState() {
     super.initState();
     _workflowFilter = widget.initialWorkflowFilter;
+    _canManageInventory = widget.employee.canManageInventory;
+  }
+
+  Future<void> _toggleInventoryAccess(bool nextValue) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _savingInventoryAccess = true;
+      _canManageInventory = nextValue;
+    });
+
+    try {
+      await ref.read(employeeRepositoryProvider).setInventoryAccess(
+            uid: widget.employee.uid,
+            canManageInventory: nextValue,
+            orgId: widget.employee.organizationId,
+          );
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            nextValue
+                ? 'Granted Materials & Stock access to ${widget.employee.fullName}.'
+                : 'Revoked Materials & Stock access from ${widget.employee.fullName}.',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => _canManageInventory = !nextValue);
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Failed to update inventory access: $e'),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _savingInventoryAccess = false);
+      }
+    }
   }
 
   @override
@@ -116,6 +161,11 @@ class _EmployeeDetailsScreenState extends ConsumerState<EmployeeDetailsScreen> {
                                   label: widget.employee.isActive ? 'ACTIVE' : 'INACTIVE',
                                   color: widget.employee.isActive ? AppColors.success : AppColors.error,
                                 ),
+                                if (widget.employee.role != UserRole.admin && _canManageInventory)
+                                  const _Pill(
+                                    label: 'STOCK ACCESS',
+                                    color: AppColors.info,
+                                  ),
                               ],
                             ),
                           ],
@@ -124,6 +174,33 @@ class _EmployeeDetailsScreenState extends ConsumerState<EmployeeDetailsScreen> {
                     ],
                   ),
                 ),
+                if (widget.employee.role != UserRole.admin) ...[
+                  const SizedBox(height: 12),
+                  Material(
+                    color: AppColors.surface,
+                    clipBehavior: Clip.antiAlias,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: AppColors.border),
+                    ),
+                    child: SwitchListTile(
+                      secondary: Icon(
+                        _canManageInventory ? Icons.inventory_2_rounded : Icons.inventory_2_outlined,
+                        color: _canManageInventory ? AppColors.primary : AppColors.textSecondary,
+                      ),
+                      title: Text(
+                        'Materials & Stock Access',
+                        style: AppTextStyles.titleSmall.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        'Allows adding/editing materials, receiving stock (GRN), and issuing stock in the Employee Terminal.',
+                        style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+                      ),
+                      value: _canManageInventory,
+                      onChanged: _savingInventoryAccess ? null : _toggleInventoryAccess,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 14),
 
                 // Workflow Filter Chips
@@ -151,7 +228,6 @@ class _EmployeeDetailsScreenState extends ConsumerState<EmployeeDetailsScreen> {
                 // Efficiency KPI Grid
                 LayoutBuilder(
                   builder: (context, constraints) {
-                    final isNarrow = constraints.maxWidth < 520;
                     final effText = summary.overallEfficiencyPercent != null
                         ? '${summary.overallEfficiencyPercent!.toStringAsFixed(0)}%'
                         : '—';
@@ -190,14 +266,26 @@ class _EmployeeDetailsScreenState extends ConsumerState<EmployeeDetailsScreen> {
                       ),
                     ];
 
-                    return GridView.count(
-                      crossAxisCount: isNarrow ? 2 : 4,
-                      crossAxisSpacing: 10,
-                      mainAxisSpacing: 10,
-                      childAspectRatio: isNarrow ? 1.55 : 1.75,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      children: cards,
+                    const spacing = 10.0;
+                    final cols = constraints.maxWidth >= 720
+                        ? 4
+                        : (constraints.maxWidth >= 340 ? 2 : 1);
+                    final cardWidth = (constraints.maxWidth - (spacing * (cols - 1))) / cols;
+
+                    return Wrap(
+                      spacing: spacing,
+                      runSpacing: spacing,
+                      children: cards
+                          .map(
+                            (card) => SizedBox(
+                              width: cardWidth,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(minHeight: 88),
+                                child: card,
+                              ),
+                            ),
+                          )
+                          .toList(),
                     );
                   },
                 ),
@@ -389,22 +477,31 @@ class _KpiTile extends StatelessWidget {
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(label, style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
-          const SizedBox(height: 4),
           Text(
-            value,
-            style: AppTextStyles.titleMedium.copyWith(color: color, fontWeight: FontWeight.w800),
-            maxLines: 1,
+            label,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: AppTextStyles.titleMedium.copyWith(color: color, fontWeight: FontWeight.w800),
+              maxLines: 1,
+            ),
           ),
           const SizedBox(height: 2),
           Text(
             sub,
             style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary, fontSize: 10.5),
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
         ],

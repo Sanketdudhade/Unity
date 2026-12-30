@@ -45,6 +45,14 @@ service cloud.firestore {
       );
     }
 
+    function canManageInventory() {
+      return isAdmin() || (
+        userDocExists() &&
+        getUserDoc().get('isActive', true) == true &&
+        getUserDoc().get('canManageInventory', false) == true
+      );
+    }
+
     function isNonNegativeInt(val) {
       return val is int && val >= 0;
     }
@@ -67,7 +75,7 @@ service cloud.firestore {
           request.resource.data.get('organizationId', '') == resource.data.get('organizationId', '') &&
           request.resource.data.get('role', '') in ['ADMIN', 'EMPLOYEE']) ||
         (isUser(userId) &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'organizationId', 'isActive', 'uid']));
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'organizationId', 'isActive', 'uid', 'canManageInventory']));
       allow delete: if isAdmin() &&
         resource.data.get('organizationId', '') is string &&
         isOrgMember(resource.data.get('organizationId', '')) &&
@@ -117,8 +125,23 @@ service cloud.firestore {
 
       // Production orders, processes, and daily updates
       match /productionOrders/{orderId} {
+        function canUpdateBomDocuments() {
+          let changed = request.resource.data.diff(resource.data).affectedKeys();
+          let touchesQuotationAssignee = changed.hasAny(['quotationIssuedAssigneeUid', 'quotationIssuedAssigneeName']);
+          let touchesPoAssignee = changed.hasAny(['poReceivedAssigneeUid', 'poReceivedAssigneeName']);
+          let touchesQuotation = changed.hasAny(['quotationIssued', 'quotationIssuedUpdatedAt']);
+          let touchesPo = changed.hasAny(['poReceived', 'poReceivedUpdatedAt']);
+          return isAdmin() || (
+            !touchesQuotationAssignee &&
+            !touchesPoAssignee &&
+            (!touchesQuotation || resource.data.get('quotationIssuedAssigneeUid', '') == request.auth.uid) &&
+            (!touchesPo || resource.data.get('poReceivedAssigneeUid', '') == request.auth.uid)
+          );
+        }
+
         allow read: if isOrgMember(organizationId);
-        allow create, update: if isOrgMember(organizationId);
+        allow create: if isOrgMember(organizationId);
+        allow update: if isOrgMember(organizationId) && canUpdateBomDocuments();
         allow delete: if isAdmin() && isOrgMember(organizationId);
 
         match /processes/{processId} {
@@ -147,8 +170,9 @@ service cloud.firestore {
       // Materials master
       match /materials/{materialId} {
         allow read: if isOrgMember(organizationId);
-        allow create, delete: if isAdmin() && isOrgMember(organizationId);
-        allow update: if (isAdmin() && isOrgMember(organizationId)) ||
+        allow create: if canManageInventory() && isOrgMember(organizationId);
+        allow delete: if isAdmin() && isOrgMember(organizationId);
+        allow update: if (canManageInventory() && isOrgMember(organizationId)) ||
           (isOrgMember(organizationId) &&
            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quantity', 'updatedAt']) &&
            request.resource.data.get('quantity', -1) is number &&
@@ -158,7 +182,11 @@ service cloud.firestore {
       // Inventory balances: non-negative integer invariants enforced on all client transactions
       match /inventoryBalances/{materialLocationId} {
         allow read: if isOrgMember(organizationId);
-        allow create, update: if isOrgMember(organizationId) &&
+        allow create: if canManageInventory() && isOrgMember(organizationId) &&
+          isNonNegativeInt(request.resource.data.get('currentQuantity', -1)) &&
+          isNonNegativeInt(request.resource.data.get('allocatedQuantity', -1)) &&
+          isNonNegativeInt(request.resource.data.get('availableQuantity', -1));
+        allow update: if isOrgMember(organizationId) &&
           isNonNegativeInt(request.resource.data.get('currentQuantity', -1)) &&
           isNonNegativeInt(request.resource.data.get('allocatedQuantity', -1)) &&
           isNonNegativeInt(request.resource.data.get('availableQuantity', -1));
@@ -168,7 +196,10 @@ service cloud.firestore {
       // Authoritative immutable inventory ledger
       match /inventoryTransactions/{transactionId} {
         allow read: if isOrgMember(organizationId);
-        allow create: if isOrgMember(organizationId);
+        allow create: if isOrgMember(organizationId) && (
+          canManageInventory() ||
+          request.resource.data.get('type', '') in ['ISSUE', 'RETURN', 'SCRAP']
+        );
         allow update, delete: if false; // strictly immutable
       }
 

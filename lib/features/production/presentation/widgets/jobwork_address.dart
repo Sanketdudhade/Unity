@@ -65,11 +65,12 @@ class _JobworkAddressDialogState extends State<JobworkAddressDialog> {
       await widget.save(_address.trim());
       if (mounted) Navigator.of(context).pop(true);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _saving = false;
           _failed = true;
         });
+      }
     }
   }
 
@@ -78,9 +79,11 @@ class _JobworkAddressDialogState extends State<JobworkAddressDialog> {
     return AlertDialog(
       scrollable: true,
       title: const Text('Edit company address'),
-      content: SizedBox(
-        width: 420,
-        child: Form(
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: SizedBox(
+          width: double.maxFinite,
+          child: Form(
           key: _form,
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -100,6 +103,7 @@ class _JobworkAddressDialogState extends State<JobworkAddressDialog> {
                 ),
             ],
           ),
+        ),
         ),
       ),
       actions: [

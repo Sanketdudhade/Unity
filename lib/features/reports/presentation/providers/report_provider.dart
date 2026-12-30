@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:unity/core/firebase/firebase_providers.dart';
 import 'package:unity/features/employees/presentation/providers/employee_providers.dart';
 import 'package:unity/features/inventory/presentation/providers/inventory_providers.dart';
 import 'package:unity/features/process_queries/presentation/providers/query_providers.dart';
 import 'package:unity/features/production/presentation/providers/production_providers.dart';
 import 'package:unity/features/reports/data/employee_efficiency_calculator.dart';
+import 'package:unity/features/reports/data/product_report_repository.dart';
 
 /// Executive KPI summary model for live manufacturing operations dashboard.
 class ExecutiveKpiSummary {
@@ -58,4 +60,10 @@ final employeeEfficiencySummariesProvider =
     orders: orders,
     workflowFilter: workflowFilter,
   );
+});
+
+/// Provider for on-demand Product-Wise report loading & audit logging.
+final productReportRepositoryProvider = Provider<ProductReportRepository>((ref) {
+  final firestore = ref.watch(firestoreProvider);
+  return ProductReportRepository(firestore: firestore);
 });

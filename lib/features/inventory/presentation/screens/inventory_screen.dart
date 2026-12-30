@@ -8,6 +8,7 @@ import 'package:unity/features/admin_dashboard/presentation/widgets/admin_page_h
 import 'package:unity/features/admin_dashboard/presentation/widgets/empty_state.dart';
 import 'package:unity/features/admin_dashboard/presentation/widgets/status_chip.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
+import 'package:unity/features/inventory/data/models/material_model.dart';
 import 'package:unity/features/inventory/data/models/stock_balance_model.dart';
 import 'package:unity/features/inventory/presentation/providers/inventory_providers.dart';
 import 'package:unity/features/inventory/presentation/screens/add_material_screen.dart';
@@ -17,8 +18,13 @@ import 'package:unity/features/inventory/presentation/screens/stock_history_scre
 
 /// Comprehensive Inventory & Stock Management Portal for Manufacturing.
 /// Backed by real-time Stock Balances and Authoritative Immutable Transaction Ledger.
+///
+/// When [isEmployeeMode] is true (or the signed-in user is a delegated employee),
+/// only the Materials & Stock workflow (Add/Edit, Issue, Receive) is exposed.
 class InventoryScreen extends ConsumerStatefulWidget {
-  const InventoryScreen({super.key});
+  final bool isEmployeeMode;
+
+  const InventoryScreen({super.key, this.isEmployeeMode = false});
 
   @override
   ConsumerState<InventoryScreen> createState() => _InventoryScreenState();
@@ -196,22 +202,69 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
     );
   }
 
+  void _openEditMaterial(BuildContext context, StockBalanceModel balance, List<MaterialModel> materials) {
+    MaterialModel? matched;
+    for (final m in materials) {
+      if (m.id == balance.materialId) {
+        matched = m;
+        break;
+      }
+    }
+
+    final materialToEdit = matched ??
+        MaterialModel(
+          id: balance.materialId,
+          sku: balance.materialSku,
+          name: balance.materialName,
+          category: 'RAW_MATERIAL',
+          unit: balance.unit,
+          unitScale: balance.unitScale,
+          minimumStock: balance.minimumStock,
+          defaultLocation: balance.locationName,
+        );
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => AddMaterialScreen(existingMaterial: materialToEdit)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = context.adminTokens;
+    final user = ref.watch(authStateProvider).user;
+    final isAdmin = user?.role.isAdmin == true;
+    final hasAccess = user?.hasInventoryAccess == true;
+
+    if (!hasAccess) {
+      return Scaffold(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        body: const EmptyStateWidget(
+          icon: Icons.lock_outline_rounded,
+          title: 'Access Restricted',
+          description: 'Ask an administrator to grant Materials & Stock access for your account.',
+        ),
+      );
+    }
+
+    final showAdminTabs = isAdmin && !widget.isEmployeeMode;
     final balancesAsync = ref.watch(stockBalancesStreamProvider);
-    final lowStockAsync = ref.watch(lowStockBalancesStreamProvider);
-    final lowStockCount = lowStockAsync.value?.length ?? 0;
+    final materials = ref.watch(materialsStreamProvider).value ?? const <MaterialModel>[];
+    final lowStockCount = showAdminTabs
+        ? (ref.watch(lowStockBalancesStreamProvider).value?.length ?? 0)
+        : 0;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       body: Column(
         children: [
-          // 1. Page Header with Integrated TabBar
+          // 1. Page Header with Integrated TabBar (Admin only)
           AdminPageHeader(
             title: 'Inventory & Materials',
-            subtitle: 'Real-time stock balance ledger, material movement tracking, and safety thresholds',
+            subtitle: showAdminTabs
+                ? 'Real-time stock balance ledger, material movement tracking, and safety thresholds'
+                : 'Add or edit materials, receive stock (GRN), and issue materials to the floor',
             icon: Icons.inventory_2_rounded,
             trailing: ElevatedButton.icon(
               onPressed: () {
@@ -229,64 +282,72 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
             ),
-            bottom: TabBar(
-              controller: _tabController,
-              indicatorColor: theme.colorScheme.primary,
-              indicatorWeight: 2.5,
-              labelColor: theme.colorScheme.primary,
-              unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
-              labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-              unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              tabs: [
-                const Tab(text: 'Materials & Stock'),
-                const Tab(text: 'Transaction Ledger'),
-                Tab(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('Low Stock Alerts'),
-                      if (lowStockCount > 0) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: tokens.danger,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            '$lowStockCount',
-                            style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
-                          ),
+            bottom: showAdminTabs
+                ? TabBar(
+                    controller: _tabController,
+                    indicatorColor: theme.colorScheme.primary,
+                    indicatorWeight: 2.5,
+                    labelColor: theme.colorScheme.primary,
+                    unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
+                    labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                    unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
+                    isScrollable: true,
+                    tabAlignment: TabAlignment.start,
+                    tabs: [
+                      const Tab(text: 'Materials & Stock'),
+                      const Tab(text: 'Transaction Ledger'),
+                      Tab(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('Low Stock Alerts'),
+                            if (lowStockCount > 0) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: tokens.danger,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  '$lowStockCount',
+                                  style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
-                      ],
+                      ),
+                      const Tab(text: 'Product BOMs'),
                     ],
-                  ),
-                ),
-                const Tab(text: 'Product BOMs'),
-              ],
-            ),
+                  )
+                : null,
           ),
 
-          // 2. Tab Views
+          // 2. Content Views
           Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                _buildMaterialsListTab(balancesAsync),
-                _buildLedgerTab(),
-                const LowStockScreen(isEmbedded: true),
-                const ProductBomsTab(),
-              ],
-            ),
+            child: showAdminTabs
+                ? TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _buildMaterialsListTab(balancesAsync, materials, showLedgerButton: true),
+                      _buildLedgerTab(),
+                      const LowStockScreen(isEmbedded: true),
+                      const ProductBomsTab(),
+                    ],
+                  )
+                : _buildMaterialsListTab(balancesAsync, materials, showLedgerButton: false),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildMaterialsListTab(AsyncValue<List<StockBalanceModel>> balancesAsync) {
+  Widget _buildMaterialsListTab(
+    AsyncValue<List<StockBalanceModel>> balancesAsync,
+    List<MaterialModel> materials, {
+    required bool showLedgerButton,
+  }) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final tokens = context.adminTokens;
@@ -569,20 +630,29 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                             spacing: 8,
                             runSpacing: 8,
                             children: [
-                              TextButton.icon(
-                                icon: const Icon(Icons.history_rounded, size: 16),
-                                label: const Text('Ledger'),
-                                onPressed: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => StockHistoryScreen(
-                                        initialMaterialId: b.materialId,
-                                        materialName: b.materialName,
+                              if (showLedgerButton)
+                                TextButton.icon(
+                                  icon: const Icon(Icons.history_rounded, size: 16),
+                                  label: const Text('Ledger'),
+                                  onPressed: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => StockHistoryScreen(
+                                          initialMaterialId: b.materialId,
+                                          materialName: b.materialName,
+                                        ),
                                       ),
-                                    ),
-                                  );
-                                },
+                                    );
+                                  },
+                                ),
+                              OutlinedButton.icon(
+                                icon: const Icon(Icons.edit_outlined, size: 16),
+                                label: const Text('Edit'),
+                                style: OutlinedButton.styleFrom(
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                ),
+                                onPressed: () => _openEditMaterial(context, b, materials),
                               ),
                               OutlinedButton.icon(
                                 icon: const Icon(Icons.remove_circle_outline, size: 16),
@@ -658,14 +728,17 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 6,
                     children: [
                       StatusChip(
                         label: tx.type,
                         variant: isPositive ? StatusVariant.success : StatusVariant.error,
                         icon: isPositive ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded,
                       ),
-                      const Spacer(),
                       Text(
                         tx.createdAt != null
                             ? FactoryDateUtils.formatFactoryDateTime(tx.createdAt!)

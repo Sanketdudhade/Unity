@@ -96,25 +96,39 @@ class ProductionReportScreen extends ConsumerWidget {
                 padding: const EdgeInsets.all(16),
                 color: AppColors.surface,
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    Column(
-                      children: [
-                        Text('Total Orders', style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
-                        Text('${orders.length}', style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800)),
-                      ],
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Text('Total Orders', textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('${orders.length}', style: AppTextStyles.titleMedium.copyWith(fontWeight: FontWeight.w800)),
+                          ),
+                        ],
+                      ),
                     ),
-                    Column(
-                      children: [
-                        Text('In Production', style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
-                        Text('$activeCount', style: AppTextStyles.titleMedium.copyWith(color: AppColors.info, fontWeight: FontWeight.w800)),
-                      ],
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Text('In Production', textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('$activeCount', style: AppTextStyles.titleMedium.copyWith(color: AppColors.info, fontWeight: FontWeight.w800)),
+                          ),
+                        ],
+                      ),
                     ),
-                    Column(
-                      children: [
-                        Text('Completed', style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
-                        Text('$completedCount', style: AppTextStyles.titleMedium.copyWith(color: AppColors.success, fontWeight: FontWeight.w800)),
-                      ],
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Text('Completed', textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTextStyles.labelSmall.copyWith(color: AppColors.textSecondary)),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('$completedCount', style: AppTextStyles.titleMedium.copyWith(color: AppColors.success, fontWeight: FontWeight.w800)),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -144,8 +158,15 @@ class ProductionReportScreen extends ConsumerWidget {
                           children: [
                             Row(
                               children: [
-                                Text(o.orderNumber, style: AppTextStyles.titleSmall.copyWith(fontWeight: FontWeight.w800)),
-                                const Spacer(),
+                                Expanded(
+                                  child: Text(
+                                    o.orderNumber,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyles.titleSmall.copyWith(fontWeight: FontWeight.w800),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                   decoration: BoxDecoration(
@@ -168,12 +189,16 @@ class ProductionReportScreen extends ConsumerWidget {
                             Text(o.productName, style: AppTextStyles.bodyMedium),
                             const SizedBox(height: 10),
                             Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(
-                                  'Output: ${o.completedQuantity.toInt()} / ${o.targetQuantity.toInt()} ${o.unit}',
-                                  style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+                                Expanded(
+                                  child: Text(
+                                    'Output: ${o.completedQuantity.toInt()} / ${o.targetQuantity.toInt()} ${o.unit}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+                                  ),
                                 ),
+                                const SizedBox(width: 8),
                                 Text(
                                   '${(pct * 100).toStringAsFixed(0)}%',
                                   style: AppTextStyles.labelSmall.copyWith(fontWeight: FontWeight.w700),

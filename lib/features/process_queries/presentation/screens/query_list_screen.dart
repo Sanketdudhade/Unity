@@ -606,36 +606,45 @@ class _QueryListScreenState extends ConsumerState<QueryListScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 6,
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                  decoration: BoxDecoration(
-                                    color: tokens.primarySoft,
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Text(
-                                    q.ticketNumber,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: theme.colorScheme.primary,
-                                      fontFamily: 'monospace',
+                                Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: tokens.primarySoft,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        q.ticketNumber,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: theme.colorScheme.primary,
+                                          fontFamily: 'monospace',
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                    StatusChip(
+                                      label: q.severity.toUpperCase(),
+                                      variant: switch (q.severity.toLowerCase()) {
+                                        'critical' => StatusVariant.error,
+                                        'high' => StatusVariant.warning,
+                                        'medium' => StatusVariant.info,
+                                        _ => StatusVariant.neutral,
+                                      },
+                                      icon: Icons.flag_rounded,
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 8),
-                                StatusChip(
-                                  label: q.severity.toUpperCase(),
-                                  variant: switch (q.severity.toLowerCase()) {
-                                    'critical' => StatusVariant.error,
-                                    'high' => StatusVariant.warning,
-                                    'medium' => StatusVariant.info,
-                                    _ => StatusVariant.neutral,
-                                  },
-                                  icon: Icons.flag_rounded,
-                                ),
-                                const Spacer(),
                                 StatusChip.fromStatus(q.status),
                               ],
                             ),

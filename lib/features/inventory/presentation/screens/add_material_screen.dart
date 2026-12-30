@@ -7,9 +7,13 @@ import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/inventory/data/models/material_model.dart';
 import 'package:unity/features/inventory/presentation/providers/inventory_providers.dart';
 
-/// Screen for creating a new Material Master record with integer base units.
+/// Screen for creating or editing a Material Master record with integer base units.
 class AddMaterialScreen extends ConsumerStatefulWidget {
-  const AddMaterialScreen({super.key});
+  final MaterialModel? existingMaterial;
+
+  const AddMaterialScreen({super.key, this.existingMaterial});
+
+  bool get isEditing => existingMaterial != null;
 
   @override
   ConsumerState<AddMaterialScreen> createState() => _AddMaterialScreenState();
@@ -28,6 +32,24 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
   String _selectedUnit = 'PCS';
   int _unitScale = 1;
   bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existingMaterial;
+    if (existing != null) {
+      _skuController.text = existing.sku;
+      _nameController.text = existing.name;
+      _locationController.text = existing.defaultLocation;
+      _notesController.text = existing.notes;
+      _minStockController.text = existing.formattedMinimumStock;
+      if (_categories.contains(existing.category)) {
+        _selectedCategory = existing.category;
+      }
+      _selectedUnit = existing.unit.toUpperCase();
+      _unitScale = existing.unitScale > 0 ? existing.unitScale : 1;
+    }
+  }
 
   final List<Map<String, dynamic>> _units = [
     {'name': 'PCS (Pieces / Discrete)', 'unit': 'PCS', 'scale': 1},
@@ -83,8 +105,18 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
         ? (initialStockVal * _unitScale).round()
         : initialStockVal.round();
 
-    final material = MaterialModel(
+    final existing = widget.existingMaterial;
+    final material = (existing ?? MaterialModel(
       id: '',
+      sku: _skuController.text.trim().toUpperCase(),
+      name: _nameController.text.trim(),
+      category: _selectedCategory,
+      unit: _selectedUnit,
+      unitScale: _unitScale,
+      minimumStock: minStockBaseUnits,
+      defaultLocation: _locationController.text.trim(),
+      notes: _notesController.text.trim(),
+    )).copyWith(
       sku: _skuController.text.trim().toUpperCase(),
       name: _nameController.text.trim(),
       category: _selectedCategory,
@@ -96,34 +128,46 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
     );
 
     try {
-      await ref.read(inventoryRepositoryProvider).createMaterial(
-            orgId: orgId,
-            material: material,
-            initialQuantity: initialStockBaseUnits,
-            actorUid: user?.uid ?? 'admin',
-            actorName: user?.fullName ?? 'Administrator',
-          );
+      if (widget.isEditing) {
+        await ref.read(inventoryRepositoryProvider).updateMaterial(orgId, material);
 
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('Created material ${material.sku} with $initialStockVal $_selectedUnit initial stock.'),
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('Updated material ${material.sku}.'),
+            backgroundColor: AppColors.success,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      } else {
+        await ref.read(inventoryRepositoryProvider).createMaterial(
+              orgId: orgId,
+              material: material,
+              initialQuantity: initialStockBaseUnits,
+              actorUid: user?.uid ?? 'admin',
+              actorName: user?.fullName ?? 'Administrator',
+            );
+
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('Created material ${material.sku} with $initialStockVal $_selectedUnit initial stock.'),
+            backgroundColor: AppColors.success,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
 
       if (mounted) {
         if (Navigator.canPop(context)) {
           Navigator.pop(context);
         } else {
-          context.go('/admin/inventory');
+          context.go(user?.role.isAdmin == true ? '/admin/inventory' : '/employee/dashboard');
         }
       }
     } catch (e) {
       setState(() => _isSubmitting = false);
       messenger.showSnackBar(
         SnackBar(
-          content: Text('Error creating material: $e'),
+          content: Text('Error ${widget.isEditing ? "updating" : "creating"} material: $e'),
           backgroundColor: AppColors.error,
           behavior: SnackBarBehavior.floating,
         ),
@@ -133,10 +177,18 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final hasUnitOption = _units.any((u) => u['unit'] == _selectedUnit);
+    final availableUnits = hasUnitOption
+        ? _units
+        : [
+            ..._units,
+            {'name': '$_selectedUnit (Existing unit)', 'unit': _selectedUnit, 'scale': _unitScale},
+          ];
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('New Material Master'),
+        title: Text(widget.isEditing ? 'Edit Material' : 'New Material Master'),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
@@ -184,68 +236,85 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
               DropdownButtonFormField<String>(
                 initialValue: _selectedUnit,
                 isExpanded: true,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Standard Unit of Measure *',
-                  prefixIcon: Icon(Icons.straighten_rounded),
+                  helperText: widget.isEditing
+                      ? 'Unit cannot be changed after creation to preserve ledger accuracy.'
+                      : null,
+                  prefixIcon: const Icon(Icons.straighten_rounded),
                 ),
-                items: _units.map((u) {
+                items: availableUnits.map((u) {
                   return DropdownMenuItem<String>(
                     value: u['unit'] as String,
                     child: Text(u['name'] as String, overflow: TextOverflow.ellipsis),
                   );
                 }).toList(),
-                onChanged: (val) {
-                  if (val != null) {
-                    final item = _units.firstWhere((e) => e['unit'] == val);
-                    setState(() {
-                      _selectedUnit = val;
-                      _unitScale = item['scale'] as int;
-                    });
-                  }
-                },
+                onChanged: widget.isEditing
+                    ? null
+                    : (val) {
+                        if (val != null) {
+                          final item = availableUnits.firstWhere((e) => e['unit'] == val);
+                          setState(() {
+                            _selectedUnit = val;
+                            _unitScale = item['scale'] as int;
+                          });
+                        }
+                      },
               ),
               const SizedBox(height: 14),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final isCompact = constraints.maxWidth < 480;
-                  final minStockField = TextFormField(
-                    controller: _minStockController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(
-                      labelText: 'Min Safety Stock ($_selectedUnit)',
-                      prefixIcon: const Icon(Icons.shield_outlined),
-                    ),
-                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
-                  );
-                  final initialStockField = TextFormField(
-                    controller: _initialStockController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(
-                      labelText: 'Initial Opening Stock ($_selectedUnit)',
-                      prefixIcon: const Icon(Icons.inventory_2_outlined),
-                    ),
-                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
-                  );
+              if (widget.isEditing)
+                TextFormField(
+                  controller: _minStockController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'Min Safety Stock ($_selectedUnit)',
+                    helperText: 'Use Receive / Issue on Materials & Stock to change on-hand quantity.',
+                    prefixIcon: const Icon(Icons.shield_outlined),
+                  ),
+                  validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+                )
+              else
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isCompact = constraints.maxWidth < 480;
+                    final minStockField = TextFormField(
+                      controller: _minStockController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: 'Min Safety Stock ($_selectedUnit)',
+                        prefixIcon: const Icon(Icons.shield_outlined),
+                      ),
+                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+                    );
+                    final initialStockField = TextFormField(
+                      controller: _initialStockController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: 'Initial Opening Stock ($_selectedUnit)',
+                        prefixIcon: const Icon(Icons.inventory_2_outlined),
+                      ),
+                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+                    );
 
-                  if (isCompact) {
-                    return Column(
+                    if (isCompact) {
+                      return Column(
+                        children: [
+                          minStockField,
+                          const SizedBox(height: 14),
+                          initialStockField,
+                        ],
+                      );
+                    }
+
+                    return Row(
                       children: [
-                        minStockField,
-                        const SizedBox(height: 14),
-                        initialStockField,
+                        Expanded(child: minStockField),
+                        const SizedBox(width: 14),
+                        Expanded(child: initialStockField),
                       ],
                     );
-                  }
-
-                  return Row(
-                    children: [
-                      Expanded(child: minStockField),
-                      const SizedBox(width: 14),
-                      Expanded(child: initialStockField),
-                    ],
-                  );
-                },
-              ),
+                  },
+                ),
               const SizedBox(height: 14),
               TextFormField(
                 controller: _locationController,
@@ -272,7 +341,11 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
                   icon: _isSubmitting
                       ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                       : const Icon(Icons.save_rounded),
-                  label: Text(_isSubmitting ? 'Saving Material...' : 'Create Material Master'),
+                  label: Text(
+                    _isSubmitting
+                        ? 'Saving Material...'
+                        : (widget.isEditing ? 'Save Changes' : 'Create Material Master'),
+                  ),
                   onPressed: _isSubmitting ? null : _submit,
                 ),
               ),

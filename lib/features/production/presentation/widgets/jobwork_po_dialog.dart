@@ -1188,18 +1188,39 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                 const SizedBox(height: 12),
                 _vendorPicker(orgId),
                 const SizedBox(height: 12),
-                Wrap(spacing: 10, runSpacing: 12, children: [
-                  for (final field in [
-                    (_vendorNameCtrl, 'Party / Vendor Name *'),
-                    (_vendorGstinCtrl, 'Vendor GSTIN'),
-                    (_vendorAddressCtrl, 'Address & Location'),
-                  ])
-                    SizedBox(width: 300, child: TextField(
-                      controller: field.$1, readOnly: _vendorId.isNotEmpty,
-                      maxLines: null,
-                      decoration: InputDecoration(labelText: field.$2, isDense: true, border: const OutlineInputBorder()),
-                    )),
-                ]),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final fieldWidth = constraints.maxWidth >= 620
+                        ? 300.0
+                        : (constraints.maxWidth >= 420
+                            ? (constraints.maxWidth - 10) / 2
+                            : constraints.maxWidth);
+                    return Wrap(
+                      spacing: 10,
+                      runSpacing: 12,
+                      children: [
+                        for (final field in [
+                          (_vendorNameCtrl, 'Party / Vendor Name *'),
+                          (_vendorGstinCtrl, 'Vendor GSTIN'),
+                          (_vendorAddressCtrl, 'Address & Location'),
+                        ])
+                          SizedBox(
+                            width: fieldWidth,
+                            child: TextField(
+                              controller: field.$1,
+                              readOnly: _vendorId.isNotEmpty,
+                              maxLines: null,
+                              decoration: InputDecoration(
+                                labelText: field.$2,
+                                isDense: true,
+                                border: const OutlineInputBorder(),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
               ],
             ),
           ),
@@ -1215,7 +1236,9 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                   Flexible(child: Text('Component Items (${_items.length})', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
                 ],
               ),
-              Wrap(runSpacing: 6,
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
                 children: [
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
@@ -1227,7 +1250,6 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                     label: const Text('Add Component from BOM'),
                     onPressed: () => _showAddBomComponentsPicker(product),
                   ),
-                  const SizedBox(width: 8),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.add_rounded, size: 16),
                     label: const Text('Add Custom Item'),
@@ -1332,13 +1354,15 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
           const SizedBox(height: 20),
 
           // Bottom Action Row
-          Wrap(alignment: WrapAlignment.end, runSpacing: 8,
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 12,
+            runSpacing: 8,
             children: [
               OutlinedButton(
                 onPressed: () => setState(() => _isCreating = false),
                 child: const Text('Cancel'),
               ),
-              const SizedBox(width: 12),
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF0F766E),
