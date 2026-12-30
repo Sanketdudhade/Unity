@@ -1131,11 +1131,54 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
             PopupMenuButton<String>(
               icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
               tooltip: 'Workflow Options',
-              onSelected: (val) {
+              onSelected: (val) async {
                 if (val == 'SWITCH_CUTTING') {
                   _confirmAndSwitchWorkflow(context, orgId, ProductionWorkflows.cutting);
                 } else if (val == 'SWITCH_NON_CUTTING') {
                   _confirmAndSwitchWorkflow(context, orgId, ProductionWorkflows.nonCutting);
+                } else if (val == 'DELETE_ORDER') {
+                  final confirm = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Delete Work Order?'),
+                      content: Text(
+                        'Permanently delete work order "${widget.order.orderNumber}" (${widget.order.productName})? This cannot be undone.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('Cancel'),
+                        ),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.red,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('Delete'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirm != true || !context.mounted) return;
+                  try {
+                    await ref.read(productionRepositoryProvider).deleteOrder(orgId, widget.order.id);
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Deleted work order "${widget.order.orderNumber}".')),
+                      );
+                      Navigator.of(context).pop();
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Failed to delete work order: $e'),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                    }
+                  }
                 }
               },
               itemBuilder: (ctx) => [
@@ -1156,6 +1199,17 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
                       Icon(Icons.precision_manufacturing_outlined, size: 18, color: Colors.blue),
                       SizedBox(width: 10),
                       Text('Switch to Non-Cutting (15 Stages)'),
+                    ],
+                  ),
+                ),
+                const PopupMenuDivider(),
+                const PopupMenuItem(
+                  value: 'DELETE_ORDER',
+                  child: Row(
+                    children: [
+                      Icon(Icons.delete_outline_rounded, size: 18, color: Colors.red),
+                      SizedBox(width: 10),
+                      Text('Delete Work Order', style: TextStyle(color: Colors.red)),
                     ],
                   ),
                 ),
