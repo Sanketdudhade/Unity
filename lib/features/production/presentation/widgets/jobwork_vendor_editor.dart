@@ -134,6 +134,7 @@ class _JobworkVendorEditorState extends State<JobworkVendorEditor> {
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Usual jobwork process'),
                   items: const [
+                    DropdownMenuItem(value: 'MAT', child: Text('Material order', overflow: TextOverflow.ellipsis)),
                     DropdownMenuItem(value: 'M_G', child: Text('Milling & grinding', overflow: TextOverflow.ellipsis)),
                     DropdownMenuItem(value: 'W_C', child: Text('Wire cutting', overflow: TextOverflow.ellipsis)),
                     DropdownMenuItem(value: 'VMC', child: Text('VMC', overflow: TextOverflow.ellipsis)),

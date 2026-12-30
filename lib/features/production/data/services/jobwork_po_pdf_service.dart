@@ -5,148 +5,153 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../models/jobwork_po_model.dart';
 
-/// PDF Generator replicating the official M/G and VMC Purchase Order document structures.
+/// PDF Generator matching the official boxed M/G, W/C, Material & VMC PO template.
 class JobworkPoPdfService {
   JobworkPoPdfService._();
 
+  static const _line = pw.BorderSide(color: PdfColors.black, width: 0.8);
+  static const _thick = pw.BorderSide(color: PdfColors.black, width: 1.2);
+
   static Future<Uint8List> generatePdf(JobworkPoModel po) async {
     final pdf = pw.Document();
-    final dateFormat = DateFormat('yyyy-MM-dd');
-    final formattedDate = dateFormat.format(po.date);
+    final formattedDate = DateFormat('dd-MMM-yy').format(po.date);
+    final baseFont = pw.Font.times();
+    final boldFont = pw.Font.timesBold();
+    final symbolFont = pw.Font.symbol();
+
+    final title = po.isVmc
+        ? 'PURCHASE ORDER'
+        : (po.isWireCut
+            ? 'W/C JOBWORK PO'
+            : (po.isMaterialOrder ? 'MATERIAL PO' : 'M/G JOBWORK PO'));
 
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(24),
+        margin: const pw.EdgeInsets.fromLTRB(26, 28, 26, 28),
+        theme: pw.ThemeData.withFont(
+          base: baseFont,
+          bold: boldFont,
+          fontFallback: [symbolFont],
+        ),
         build: (pw.Context context) {
           return [
-            // Outer Box
             pw.Container(
               decoration: pw.BoxDecoration(
-                border: pw.Border.all(color: PdfColors.black, width: 1),
+                border: pw.Border.all(color: PdfColors.black, width: 1.2),
               ),
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                 children: [
-                  // Title Bar
+                  // Title Banner
                   pw.Container(
                     padding: const pw.EdgeInsets.symmetric(vertical: 6),
                     decoration: const pw.BoxDecoration(
-                      border: pw.Border(bottom: pw.BorderSide(color: PdfColors.black, width: 1)),
+                      border: pw.Border(bottom: _thick),
                     ),
                     alignment: pw.Alignment.center,
                     child: pw.Text(
-                      po.isVmc
-                          ? 'PURCHASE ORDER'
-                          : (po.isWireCut ? 'W/C  JOBWORK PO' : 'M/G  JOBWORK PO'),
-                      style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, letterSpacing: 1),
+                      title,
+                      style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, letterSpacing: 0.5),
                     ),
                   ),
 
-                  // Top Section: Company Info & PO Metadata
+                  // Header Split: Left (Company + To/Vendor, open white) | Right (Boxed metadata grid)
                   pw.Row(
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
-                      // Left: Unity Technologies Header
+                      // Left column (~38% width) — Company & Vendor with no dividing line between them
                       pw.Expanded(
-                        flex: 5,
+                        flex: 38,
                         child: pw.Container(
-                          padding: const pw.EdgeInsets.all(8),
+                          padding: const pw.EdgeInsets.fromLTRB(6, 12, 6, 14),
                           decoration: const pw.BoxDecoration(
-                            border: pw.Border(right: pw.BorderSide(color: PdfColors.black, width: 1)),
+                            border: pw.Border(right: _thick),
                           ),
                           child: pw.Column(
                             crossAxisAlignment: pw.CrossAxisAlignment.start,
                             children: [
                               pw.Text(
                                 po.companyName,
-                                style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+                                style: pw.TextStyle(fontSize: 11.5, fontWeight: pw.FontWeight.bold),
                               ),
-                              pw.SizedBox(height: 2),
-                              pw.Text(po.companyAddress, style: const pw.TextStyle(fontSize: 8.5)),
-                              pw.Text('E-mail : ${po.companyEmail}', style: const pw.TextStyle(fontSize: 8.5)),
-                              pw.Text('GSTIN/UIN : ${po.companyGstin}', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                              pw.SizedBox(height: 1.5),
+                              pw.Text(po.companyAddress, style: const pw.TextStyle(fontSize: 8.5, lineSpacing: 1.2)),
+                              pw.Text('E-mail :${po.companyEmail}', style: const pw.TextStyle(fontSize: 8.5)),
+                              pw.Text(
+                                'GSTIN/UIN : ${po.companyGstin}',
+                                style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+                              ),
+                              pw.SizedBox(height: 28),
+                              pw.Row(
+                                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                                children: [
+                                  pw.Text('To,', style: pw.TextStyle(fontSize: 11.5, fontWeight: pw.FontWeight.bold)),
+                                  pw.SizedBox(width: 14),
+                                  pw.Expanded(
+                                    child: pw.Column(
+                                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                                      children: [
+                                        pw.Text(
+                                          po.vendorName,
+                                          style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold),
+                                        ),
+                                        if (po.vendorAddress.isNotEmpty) ...[
+                                          pw.SizedBox(height: 1.5),
+                                          pw.Text(po.vendorAddress, style: const pw.TextStyle(fontSize: 8.5, lineSpacing: 1.2)),
+                                        ],
+                                        if (po.vendorGstin.isNotEmpty) ...[
+                                          pw.SizedBox(height: 1.5),
+                                          pw.Text(po.vendorGstin, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ],
                           ),
                         ),
                       ),
 
-                      // Right: PO Number & References Grid
+                      // Right column (~62% width) — Stacked boxed metadata cells
                       pw.Expanded(
-                        flex: 5,
-                        child: pw.Container(
-                          padding: const pw.EdgeInsets.all(8),
-                          child: pw.Column(
-                            crossAxisAlignment: pw.CrossAxisAlignment.start,
-                            children: [
-                              _buildMetadataRow('Po No :', po.poNumber, 'Dated :', formattedDate),
-                              _buildMetadataRow('Delivery Note :', po.deliveryNote, 'Payment :', po.paymentTerms),
-                              _buildMetadataRow(
-                                "Supplier's Ref. :",
-                                po.suppliersRef,
-                                po.isVmc ? 'Other Ref. :' : 'Dispatch :',
-                                po.isVmc ? po.otherReference : po.dispatchedThrough,
-                              ),
-                              _buildMetadataRow('Destination :', po.destination, po.isVmc ? 'Dispatch :' : '', po.isVmc ? po.dispatchedThrough : ''),
-                            ],
-                          ),
+                        flex: 62,
+                        child: pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                          children: [
+                            _metaPair('Po No :${po.poNumber}', '', 'Dated', formattedDate, height: 28, boldLeft: true),
+                            _metaPair('Delivery Note', po.deliveryNote, 'Mode/Terms of Payment', po.paymentTerms, height: 26),
+                            _metaPair("Supplier's Ref.", '', po.suppliersRef.isNotEmpty ? po.suppliersRef : 'Other Ref.', po.suppliersRef.isNotEmpty ? '' : po.otherReference, height: 26, boldRight: po.suppliersRef.isNotEmpty),
+                            _metaPair('Dispatched Through', po.dispatchedThrough, '', '', height: 28),
+                            _metaPair('City/Port of Loading', po.cityPortLoading, 'City/Port of Discharge', po.destination, height: 34, isLast: true),
+                          ],
                         ),
                       ),
                     ],
                   ),
 
-                  // Divider
-                  pw.Container(height: 1, color: PdfColors.black),
+                  // Heavy divider between header & table
+                  pw.Container(height: 1.2, color: PdfColors.black),
 
-                  // Vendor Section ("To,")
-                  pw.Container(
-                    padding: const pw.EdgeInsets.all(8),
-                    decoration: const pw.BoxDecoration(
-                      border: pw.Border(bottom: pw.BorderSide(color: PdfColors.black, width: 1)),
-                    ),
-                    child: pw.Row(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.Text('To,\n', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
-                        pw.SizedBox(width: 8),
-                        pw.Expanded(
-                          child: pw.Column(
-                            crossAxisAlignment: pw.CrossAxisAlignment.start,
-                            children: [
-                              pw.Text(
-                                po.vendorName,
-                                style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
-                              ),
-                              if (po.vendorAddress.isNotEmpty)
-                                pw.Text(po.vendorAddress, style: const pw.TextStyle(fontSize: 8.5)),
-                              if (po.vendorGstin.isNotEmpty)
-                                pw.Text('GSTIN : ${po.vendorGstin}', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
-                            ],
-                          ),
-                        ),
-                        pw.Column(
-                          crossAxisAlignment: pw.CrossAxisAlignment.end,
-                          children: [
-                            pw.Text('Work Order : ${po.orderNumber}', style: const pw.TextStyle(fontSize: 8.5)),
-                            pw.Text('Part : ${po.productName}', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
-                            if (po.isVmc && po.cityPortLoading.isNotEmpty)
-                              pw.Text('Port of Loading : ${po.cityPortLoading}', style: const pw.TextStyle(fontSize: 8)),
-                            if (po.isVmc && po.cityPortDischarge.isNotEmpty)
-                              pw.Text('Port of Discharge : ${po.cityPortDischarge}', style: const pw.TextStyle(fontSize: 8)),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Line Items Table
+                  // Items Table
                   if (po.isVmc) _buildVmcItemsTable(po) else _buildMgItemsTable(po),
 
-                  // Sub Total & Taxes
-                  _buildTotalsSection(po),
-
-                  // Terms & Signatory Section
+                  // Terms, Declaration & Signatory
                   _buildTermsAndSignature(po),
+
+                  // Bottom Footer Bar
+                  pw.Container(
+                    padding: const pw.EdgeInsets.symmetric(vertical: 4),
+                    decoration: const pw.BoxDecoration(
+                      border: pw.Border(top: _thick),
+                    ),
+                    alignment: pw.Alignment.center,
+                    child: pw.Text(
+                      'THIS IS COMPUTER GENERATED INVOICE HENCE SIGNATURE IS NOT REQUIRED',
+                      style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -158,95 +163,153 @@ class JobworkPoPdfService {
     return pdf.save();
   }
 
-  static pw.Widget _buildMetadataRow(String l1, String v1, String l2, String v2) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
+  static pw.Widget _metaPair(
+    String leftLabel,
+    String leftValue,
+    String rightLabel,
+    String rightValue, {
+    double height = 26,
+    bool isLast = false,
+    bool boldLeft = false,
+    bool boldRight = false,
+  }) {
+    final bottom = isLast ? pw.BorderSide.none : _thick;
+    return pw.SizedBox(
+      height: height,
       child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
-          pw.SizedBox(width: 65, child: pw.Text(l1, style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700))),
-          pw.Expanded(child: pw.Text(v1, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold))),
-          if (l2.isNotEmpty) ...[
-            pw.SizedBox(width: 50, child: pw.Text(l2, style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700))),
-            pw.Expanded(child: pw.Text(v2, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold))),
-          ],
+          pw.Expanded(
+            flex: 48,
+            child: pw.Container(
+              padding: const pw.EdgeInsets.fromLTRB(4, 2.5, 4, 2.5),
+              decoration: pw.BoxDecoration(
+                border: pw.Border(right: _thick, bottom: bottom),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                mainAxisAlignment: pw.MainAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    leftLabel,
+                    style: pw.TextStyle(
+                      fontSize: boldLeft ? 8.5 : 7.2,
+                      fontWeight: boldLeft ? pw.FontWeight.bold : pw.FontWeight.normal,
+                    ),
+                  ),
+                  if (leftValue.isNotEmpty)
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.only(top: 1.5),
+                      child: pw.Text(leftValue, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          pw.Expanded(
+            flex: 52,
+            child: pw.Container(
+              padding: const pw.EdgeInsets.fromLTRB(4, 2.5, 4, 2.5),
+              decoration: pw.BoxDecoration(
+                border: pw.Border(bottom: bottom),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                mainAxisAlignment: pw.MainAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    rightLabel,
+                    style: pw.TextStyle(
+                      fontSize: boldRight ? 8.5 : 7.2,
+                      fontWeight: boldRight ? pw.FontWeight.bold : pw.FontWeight.normal,
+                    ),
+                  ),
+                  if (rightValue.isNotEmpty)
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.only(top: 1.5),
+                      child: pw.Text(rightValue, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                    ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  /// Builds the table for VMC Purchase Orders:
-  /// SR NO | Description of Goods | HSN CODE | Quantity NOS | Rate | per | Amount
+  /// VMC items table with crisp white header and column-aligned subtotal row.
   static pw.Widget _buildVmcItemsTable(JobworkPoModel po) {
-    const headers = [
-      'SR NO',
-      'Description of Goods',
-      'HSN CODE',
-      'Quantity NOS',
-      'Rate',
-      'per',
-      'Amount',
-    ];
+    const widths = <int, pw.TableColumnWidth>{
+      0: pw.FixedColumnWidth(34),
+      1: pw.FlexColumnWidth(4.0),
+      2: pw.FixedColumnWidth(64),
+      3: pw.FixedColumnWidth(58),
+      4: pw.FixedColumnWidth(50),
+      5: pw.FixedColumnWidth(38),
+      6: pw.FixedColumnWidth(60),
+    };
+
+    const headers = ['SR NO', 'Description of Goods', 'HSN CODE', 'Quantity NOS', 'Rate', 'per', 'Amount'];
 
     return pw.Table(
       border: const pw.TableBorder(
-        horizontalInside: pw.BorderSide(color: PdfColors.grey400, width: 0.5),
-        verticalInside: pw.BorderSide(color: PdfColors.black, width: 0.5),
-        bottom: pw.BorderSide(color: PdfColors.black, width: 1),
+        horizontalInside: _line,
+        verticalInside: _line,
+        bottom: _thick,
       ),
-      columnWidths: const {
-        0: pw.FixedColumnWidth(32), // SR NO
-        1: pw.FlexColumnWidth(4.0), // Description of Goods
-        2: pw.FixedColumnWidth(65), // HSN CODE
-        3: pw.FixedColumnWidth(60), // Quantity NOS
-        4: pw.FixedColumnWidth(48), // Rate
-        5: pw.FixedColumnWidth(38), // per
-        6: pw.FixedColumnWidth(58), // Amount
-      },
+      columnWidths: widths,
       children: [
-        // Header Row
         pw.TableRow(
-          decoration: const pw.BoxDecoration(
-            color: PdfColors.grey200,
-            border: pw.Border(bottom: pw.BorderSide(color: PdfColors.black, width: 1)),
-          ),
-          children: headers.map((h) {
-            final isNum = ['SR NO', 'HSN CODE', 'Quantity NOS', 'Rate', 'Amount'].contains(h);
-            return pw.Container(
-              padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-              alignment: isNum ? pw.Alignment.center : pw.Alignment.centerLeft,
-              child: pw.Text(
-                h,
-                style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
-              ),
-            );
-          }).toList(),
+          children: headers
+              .map((h) => _cell(h, align: pw.Alignment.center, bold: true, fontSize: 7.5, vPad: 7))
+              .toList(),
         ),
-
-        // Item Rows
-        ...po.items.map((item) {
-          return pw.TableRow(
-            children: [
-              _cell(item.srNo.toString(), align: pw.Alignment.center),
+        ...po.items.map((item) => pw.TableRow(children: [
+              _cell('${item.srNo}', align: pw.Alignment.center, bold: true),
               _cell(item.description, align: pw.Alignment.centerLeft),
               _cell(item.hsnCode.isNotEmpty ? item.hsnCode : '998898', align: pw.Alignment.center),
-              _cell(item.nos.toString(), align: pw.Alignment.center),
+              _cell('${item.nos}', align: pw.Alignment.center),
               _cell(item.rate > 0 ? item.rate.toStringAsFixed(0) : '0', align: pw.Alignment.centerRight),
               _cell(item.per.isNotEmpty ? item.per : 'NOS', align: pw.Alignment.center),
-              _cell(item.total.toStringAsFixed(0), align: pw.Alignment.centerRight, bold: true),
-            ],
-          );
-        }),
+              _cell(item.total.toStringAsFixed(2), align: pw.Alignment.centerRight, bold: true),
+            ])),
+        // Blank spacer row
+        pw.TableRow(children: List.generate(7, (_) => pw.SizedBox(height: 12))),
+        // Subtotal row aligned under columns
+        pw.TableRow(children: [
+          _cell(''),
+          _cell(''),
+          _cell(''),
+          _cell('${po.totalNos}.00', align: pw.Alignment.center, bold: true),
+          _cell('SUB TOTAL', align: pw.Alignment.center, bold: true, fontSize: 7.2),
+          _cell(''),
+          _cell(po.subTotal.toStringAsFixed(2), align: pw.Alignment.centerRight, bold: true),
+        ]),
       ],
     );
   }
 
-  /// Builds the table for M/G Purchase Orders:
-  /// SR NO | DESCRIPTION | THK | WIDTH | LENGTH | GRADE | NOS | MILLING | GRINDING | RATE | TOTAL
+  /// M/G, W/C & Material items table matching the exact 11-column spreadsheet layout.
   static pw.Widget _buildMgItemsTable(JobworkPoModel po) {
+    const widths = <int, pw.TableColumnWidth>{
+      0: pw.FixedColumnWidth(29), // SR NO
+      1: pw.FlexColumnWidth(3.1), // DESCRIPTION
+      2: pw.FixedColumnWidth(38), // THK
+      3: pw.FixedColumnWidth(36), // WIDTH
+      4: pw.FixedColumnWidth(42), // LENGTH
+      5: pw.FixedColumnWidth(44), // GRADE
+      6: pw.FixedColumnWidth(28), // NOS
+      7: pw.FixedColumnWidth(46), // MILLING
+      8: pw.FixedColumnWidth(49), // GRINDING
+      9: pw.FixedColumnWidth(42), // RATE
+      10: pw.FixedColumnWidth(48), // TOTAL
+    };
+
     const headers = [
       'SR NO',
       'DESCRIPTION',
-      'THICKNESS',
+      'THK',
       'WIDTH',
       'LENGTH',
       'GRADE',
@@ -257,174 +320,136 @@ class JobworkPoPdfService {
       'TOTAL',
     ];
 
+    String fmtTrim(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2).replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+
     return pw.Table(
       border: const pw.TableBorder(
-        horizontalInside: pw.BorderSide(color: PdfColors.grey400, width: 0.5),
-        verticalInside: pw.BorderSide(color: PdfColors.black, width: 0.5),
-        bottom: pw.BorderSide(color: PdfColors.black, width: 1),
+        horizontalInside: _line,
+        verticalInside: _line,
+        bottom: _thick,
       ),
-      columnWidths: const {
-        0: pw.FixedColumnWidth(28),
-        1: pw.FlexColumnWidth(3.0),
-        2: pw.FixedColumnWidth(55),
-        3: pw.FixedColumnWidth(34),
-        4: pw.FixedColumnWidth(43),
-        5: pw.FixedColumnWidth(36),
-        6: pw.FixedColumnWidth(28),
-        7: pw.FixedColumnWidth(45),
-        8: pw.FixedColumnWidth(48),
-        9: pw.FixedColumnWidth(45),
-        10: pw.FixedColumnWidth(48),
-      },
+      columnWidths: widths,
       children: [
+        // Crisp white header row
         pw.TableRow(
-          decoration: const pw.BoxDecoration(
-            color: PdfColors.grey200,
-            border: pw.Border(bottom: pw.BorderSide(color: PdfColors.black, width: 1)),
-          ),
-          children: headers.map((h) {
-            final isNum = ['SR NO', 'THICKNESS', 'WIDTH', 'LENGTH', 'NOS', 'MILLING', 'GRINDING', 'RATE', 'TOTAL'].contains(h);
-            return pw.Container(
-              padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 4),
-              alignment: isNum ? pw.Alignment.center : pw.Alignment.centerLeft,
-              child: pw.Text(
-                h,
-                style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold),
-              ),
-            );
-          }).toList(),
+          children: headers
+              .map((h) => _cell(h, align: pw.Alignment.center, bold: true, fontSize: 7.2, vPad: 8))
+              .toList(),
         ),
-        ...po.items.map((item) {
-          return pw.TableRow(
-            children: [
-              _cell(item.srNo.toString(), align: pw.Alignment.center),
-              _cell(item.description, align: pw.Alignment.centerLeft),
-              _cell(item.thk, align: pw.Alignment.center),
-              _cell(item.width, align: pw.Alignment.center),
-              _cell(item.length, align: pw.Alignment.center),
-              _cell(item.grade, align: pw.Alignment.center),
-              _cell(item.nos.toString(), align: pw.Alignment.center),
-              _cell(item.milling > 0 ? item.milling.toStringAsFixed(po.isWireCut ? 1 : 2) : '-', align: pw.Alignment.centerRight),
-              _cell(item.grinding > 0 ? item.grinding.toStringAsFixed(po.isWireCut ? 1 : 2) : '-', align: pw.Alignment.centerRight),
-              _cell(item.rate > 0 ? item.rate.toStringAsFixed(po.isWireCut ? 1 : 2) : '-', align: pw.Alignment.centerRight),
-              _cell(item.total.toStringAsFixed(po.isWireCut ? 1 : 2), align: pw.Alignment.centerRight, bold: true),
-            ],
-          );
-        }),
+        // Item rows
+        ...po.items.map((item) => pw.TableRow(
+              children: [
+                _cell('${item.srNo}', align: pw.Alignment.center, bold: true),
+                _cell(item.description, align: pw.Alignment.centerLeft),
+                _cell(item.thk, align: pw.Alignment.center),
+                _cell(item.width, align: pw.Alignment.center),
+                _cell(item.length, align: pw.Alignment.center),
+                _cell(item.grade, align: pw.Alignment.center),
+                _cell('${item.nos}', align: pw.Alignment.center),
+                _cell(item.milling > 0 ? fmtTrim(item.milling) : '', align: pw.Alignment.centerLeft),
+                _cell(item.grinding > 0 ? fmtTrim(item.grinding) : '', align: pw.Alignment.centerLeft),
+                _cell(item.rate > 0 ? item.rate.toStringAsFixed(0) : '', align: pw.Alignment.center, bold: true),
+                _cell(item.total.toStringAsFixed(0), align: pw.Alignment.center, bold: true),
+              ],
+            )),
+        // Blank spacer row
+        pw.TableRow(children: List.generate(11, (_) => pw.SizedBox(height: 11))),
+        // Subtotal row aligned directly under NOS / MILLING-GRINDING / TOTAL
+        pw.TableRow(
+          children: [
+            _cell(''),
+            _cell(''),
+            _cell(''),
+            _cell(''),
+            _cell(''),
+            _cell(''),
+            _cell(po.totalNos.toStringAsFixed(2), align: pw.Alignment.center, bold: true, fontSize: 7.5),
+            _cell('SUB', align: pw.Alignment.centerRight, bold: true, fontSize: 7.5),
+            _cell('TOTAL', align: pw.Alignment.centerLeft, bold: true, fontSize: 7.5),
+            _cell(''),
+            _cell(po.subTotal.toStringAsFixed(2), align: pw.Alignment.centerRight, bold: true, fontSize: 7.8),
+          ],
+        ),
       ],
     );
   }
 
-  static pw.Widget _cell(String text, {pw.Alignment align = pw.Alignment.centerLeft, bool bold = false}) {
+  /// Replaces diameter/empty-set glyphs missing from Type1 Times with WinAnsi Ø
+  /// while letting Greek φ/Φ render via the Symbol fallback font.
+  static String _pdfText(String text) =>
+      text.replaceAll('∅', 'Ø').replaceAll('⌀', 'Ø');
+
+  static pw.Widget _cell(
+    String text, {
+    pw.Alignment align = pw.Alignment.centerLeft,
+    bool bold = false,
+    double fontSize = 8,
+    double vPad = 3,
+  }) {
     return pw.Container(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3.5),
+      padding: pw.EdgeInsets.symmetric(horizontal: 3, vertical: vPad),
       alignment: align,
       child: pw.Text(
-        text,
-        style: pw.TextStyle(fontSize: 8, fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal),
-      ),
-    );
-  }
-
-  static pw.Widget _buildTotalsSection(JobworkPoModel po) {
-    return pw.Container(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      decoration: const pw.BoxDecoration(
-        border: pw.Border(bottom: pw.BorderSide(color: PdfColors.black, width: 1)),
-      ),
-      child: pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-        children: [
-          pw.Row(
-            children: [
-              pw.Text('TOTAL : ', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
-              pw.Text('${po.totalNos} NOS', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.blue900)),
-              pw.SizedBox(width: 14),
-              pw.Text('E. & O.E', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700)),
-            ],
-          ),
-          pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.end,
-            children: [
-              pw.Row(
-                children: [
-                  pw.Text('SUB TOTAL : ', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
-                  pw.SizedBox(width: 8),
-                  pw.Text('Rs. ${po.subTotal.toStringAsFixed(2)}', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
-                ],
-              ),
-              if (po.taxRate > 0) ...[
-                pw.SizedBox(height: 2),
-                for (final entry in [('CGST', po.cgstAmount), ('SGST', po.sgstAmount)])
-                  pw.Row(children: [
-                    pw.Text('${entry.$1} (${po.taxRate / 2}%) : ', style: const pw.TextStyle(fontSize: 8)),
-                    pw.SizedBox(width: 8),
-                    pw.Text('Rs. ${entry.$2.toStringAsFixed(2)}', style: const pw.TextStyle(fontSize: 8)),
-                  ]),
-                pw.SizedBox(height: 2),
-                pw.Row(
-                  children: [
-                    pw.Text('GRAND TOTAL : ', style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold)),
-                    pw.SizedBox(width: 8),
-                    pw.Text('Rs. ${po.grandTotal.toStringAsFixed(2)}', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColors.blue900)),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ],
+        _pdfText(text),
+        style: pw.TextStyle(fontSize: fontSize, fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal),
       ),
     );
   }
 
   static pw.Widget _buildTermsAndSignature(JobworkPoModel po) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.all(8),
+    return pw.Container(
+      padding: const pw.EdgeInsets.fromLTRB(5, 8, 8, 4),
+      constraints: const pw.BoxConstraints(minHeight: 175),
       child: pw.Column(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
-          pw.Row(
+          // Top: Terms & Conditions
+          pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
-              // Left: Terms and Conditions & Company details
-              pw.Expanded(
-                flex: 6,
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text('TERMS AND CONDITION', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
-                    ...po.termsAndConditions.map((term) => pw.Text('* $term', style: const pw.TextStyle(fontSize: 7.5))),
-                    if (po.isVmc) ...[
-                      pw.SizedBox(height: 8),
-                      pw.Text("Company's VAT TIN:", style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey700)),
-                      pw.Text("Company's CST No. :", style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey700)),
-                    ],
-                  ],
+              pw.Text('* TERMS AND CONDITION', style: pw.TextStyle(fontSize: 7.8, fontWeight: pw.FontWeight.bold)),
+              pw.SizedBox(height: 2),
+              ...po.termsAndConditions.map((term) => pw.Padding(
+                    padding: const pw.EdgeInsets.only(bottom: 1.5),
+                    child: pw.Text('* $term', style: pw.TextStyle(fontSize: 7.8, fontWeight: pw.FontWeight.bold)),
+                  )),
+              if (po.taxRate > 0) ...[
+                pw.SizedBox(height: 4),
+                pw.Text(
+                  'CGST (${po.taxRate / 2}%): Rs. ${po.cgstAmount.toStringAsFixed(2)}   |   SGST (${po.taxRate / 2}%): Rs. ${po.sgstAmount.toStringAsFixed(2)}   |   GRAND TOTAL: Rs. ${po.grandTotal.toStringAsFixed(2)}',
+                  style: const pw.TextStyle(fontSize: 7.5),
                 ),
-              ),
-
-              // Right: Authorized Signatory
-              pw.Expanded(
-                flex: 4,
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.end,
-                  children: [
-                    pw.Text('For : ${po.companyName}', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
-                    pw.SizedBox(height: 28),
-                    pw.Text('Authorised Signatory', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
-                  ],
-                ),
-              ),
+              ],
             ],
           ),
 
-          pw.SizedBox(height: 8),
-          pw.Divider(thickness: 0.5),
-          pw.Center(
-            child: pw.Text(
-              'THIS IS A COMPUTER GENERATED PURCHASE ORDER. NO SIGNATURE IS REQUIRED.',
-              style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey700),
-            ),
+          pw.SizedBox(height: 56),
+
+          // Bottom: Company tax IDs (left) & Authorised Signatory (right)
+          pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.end,
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text("Company's VAT TIN:", style: pw.TextStyle(fontSize: 7.8, fontWeight: pw.FontWeight.bold)),
+                  pw.SizedBox(height: 2),
+                  pw.Text("Company's CST No. :", style: pw.TextStyle(fontSize: 7.8, fontWeight: pw.FontWeight.bold)),
+                  pw.SizedBox(height: 2),
+                  pw.Text('Declaration', style: pw.TextStyle(fontSize: 7.8, fontWeight: pw.FontWeight.bold)),
+                ],
+              ),
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.center,
+                children: [
+                  pw.Text('For : ${po.companyName}', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                  pw.SizedBox(height: 24),
+                  pw.Text('Authorised Signatory', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold)),
+                ],
+              ),
+            ],
           ),
         ],
       ),

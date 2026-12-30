@@ -800,6 +800,36 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
                 },
               ),
 
+            if (process.sequence == 2 ||
+                process.name.toUpperCase().contains('MATERIAL ORDER'))
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0284C7).withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.request_quote_rounded, color: Color(0xFF0284C7), size: 20),
+                ),
+                title: const Text(
+                  'Material Purchase Order (PO)',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'Create, manage & export Raw Material PO from BOM components',
+                  style: TextStyle(fontSize: 12),
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  JobworkPoDialog.show(
+                    context,
+                    order: widget.order,
+                    process: process,
+                  );
+                },
+              ),
+
             if (process.sequence == 4 ||
                 process.name.toUpperCase().contains('M&G') ||
                 process.name.toUpperCase().contains('MILLING'))
