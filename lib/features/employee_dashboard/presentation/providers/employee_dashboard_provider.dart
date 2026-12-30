@@ -20,7 +20,7 @@ enum EmployeeTab {
 /// Riverpod 3.x Notifier for managing active tab index.
 class EmployeeSelectedTabNotifier extends Notifier<int> {
   @override
-  int build() => 0;
+  int build() => 1;
 
   @override
   set state(int value) => super.state = value;

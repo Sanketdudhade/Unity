@@ -27,7 +27,7 @@ class EmployeeTopBar extends ConsumerWidget implements PreferredSizeWidget {
       case 0:
         return 'Production Terminal';
       case 1:
-        return 'Station Queue (Stages)';
+        return 'Products & Live Flow';
       case 2:
         return 'Assigned Work Tasks';
       case 3:

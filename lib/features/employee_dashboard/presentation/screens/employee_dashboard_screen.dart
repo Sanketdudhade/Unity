@@ -7,7 +7,7 @@ import 'package:unity/features/employee_dashboard/presentation/shell/employee_sh
 import 'package:unity/features/employee_dashboard/presentation/views/employee_history_view.dart';
 import 'package:unity/features/employee_dashboard/presentation/views/employee_materials_view.dart';
 import 'package:unity/features/employee_dashboard/presentation/views/employee_overview_view.dart';
-import 'package:unity/features/employee_dashboard/presentation/views/employee_station_queue_view.dart';
+import 'package:unity/features/employee_dashboard/presentation/views/employee_products_flow_view.dart';
 import 'package:unity/features/employee_dashboard/presentation/views/employee_tasks_view.dart';
 import 'package:unity/features/employee_dashboard/presentation/views/employee_tickets_view.dart';
 import 'package:unity/features/inventory/presentation/screens/inventory_screen.dart';
@@ -41,7 +41,7 @@ class EmployeeDashboardScreen extends ConsumerWidget {
           ),
           IgnorePointer(
             ignoring: activeTab != 1,
-            child: const EmployeeStationQueueView(),
+            child: const EmployeeProductsFlowView(),
           ),
           IgnorePointer(
             ignoring: activeTab != 2,

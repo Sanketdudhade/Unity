@@ -48,10 +48,10 @@ class EmployeeSidebar extends ConsumerWidget {
     ),
     EmployeeNavItem(
       index: 1,
-      label: 'Station Queue',
+      label: 'Products & Flow',
       icon: Icons.precision_manufacturing_outlined,
       activeIcon: Icons.precision_manufacturing_rounded,
-      tooltip: 'Active 17-stage manufacturing flow assigned to you',
+      tooltip: 'Live product workflow and tasks',
     ),
     EmployeeNavItem(
       index: 2,

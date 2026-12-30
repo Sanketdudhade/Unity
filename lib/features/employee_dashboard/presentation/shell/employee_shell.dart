@@ -106,7 +106,7 @@ class _EmployeeShellState extends ConsumerState<EmployeeShell> {
                     label: Text('${metrics.assignedStagesCount}'),
                     child: const Icon(Icons.precision_manufacturing_rounded, color: Color(0xFF0F766E)),
                   ),
-                  label: 'Stages',
+                  label: 'Products',
                 ),
                 NavigationDestination(
                   icon: Badge(
