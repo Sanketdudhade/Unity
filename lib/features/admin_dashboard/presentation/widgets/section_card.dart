@@ -5,6 +5,7 @@ class SectionCard extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget? trailing;
+  final bool inlineHeader;
   final Widget child;
   final EdgeInsetsGeometry padding;
   final IconData? icon;
@@ -17,6 +18,7 @@ class SectionCard extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.trailing,
+    this.inlineHeader = false,
     required this.child,
     this.padding = const EdgeInsets.all(16),
     this.icon,
@@ -98,7 +100,7 @@ class SectionCard extends StatelessWidget {
       ],
     );
 
-    final headerContent = (isNarrow && trailing != null)
+    final headerContent = (isNarrow && !inlineHeader && trailing != null)
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -119,11 +121,12 @@ class SectionCard extends StatelessWidget {
             ],
           );
 
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
+    return Material(
+      color: theme.colorScheme.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
+        side: BorderSide(
           color: theme.colorScheme.outline,
           width: 1,
         ),
@@ -132,7 +135,9 @@ class SectionCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            padding: inlineHeader
+                ? const EdgeInsets.symmetric(horizontal: 16, vertical: 4)
+                : const EdgeInsets.fromLTRB(16, 14, 16, 12),
             child: headerContent,
           ),
           Divider(

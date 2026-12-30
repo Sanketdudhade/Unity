@@ -12,7 +12,8 @@ class StockBalanceModel {
   final String locationId;
   final String locationName;
   final int currentQuantity; // in integer base units (never negative)
-  final int allocatedQuantity; // in integer base units (reserved for ongoing work orders)
+  final int
+  allocatedQuantity; // in integer base units (reserved for ongoing work orders)
   final int availableQuantity; // in integer base units (current - allocated, never negative)
   final String unit;
   final int unitScale;
@@ -38,24 +39,32 @@ class StockBalanceModel {
   bool get isLowStock => currentQuantity <= minimumStock;
 
   String get formattedCurrent => FactoryFormatters.formatBaseUnitsToDisplay(
-        baseUnits: currentQuantity,
-        unitScale: unitScale,
-      );
+    baseUnits: currentQuantity,
+    unitScale: unitScale,
+  );
 
   String get formattedAvailable => FactoryFormatters.formatBaseUnitsToDisplay(
-        baseUnits: availableQuantity,
-        unitScale: unitScale,
-      );
+    baseUnits: availableQuantity,
+    unitScale: unitScale,
+  );
 
   String get formattedAllocated => FactoryFormatters.formatBaseUnitsToDisplay(
-        baseUnits: allocatedQuantity,
-        unitScale: unitScale,
-      );
+    baseUnits: allocatedQuantity,
+    unitScale: unitScale,
+  );
 
-  String get formattedMinimumStock => FactoryFormatters.formatBaseUnitsToDisplay(
+  String get formattedMinimumStock =>
+      FactoryFormatters.formatBaseUnitsToDisplay(
         baseUnits: minimumStock,
         unitScale: unitScale,
       );
+
+  String get formattedShortfall => FactoryFormatters.formatBaseUnitsToDisplay(
+    baseUnits: minimumStock > availableQuantity
+        ? minimumStock - availableQuantity
+        : 0,
+    unitScale: unitScale,
+  );
 
   factory StockBalanceModel.fromFirestore(DocumentSnapshot doc) {
     return StockBalanceModel.fromMap(
@@ -82,7 +91,8 @@ class StockBalanceModel {
     }
 
     final allocated = (data['allocatedQuantity'] as num?)?.toInt() ?? 0;
-    final available = (data['availableQuantity'] as num?)?.toInt() ??
+    final available =
+        (data['availableQuantity'] as num?)?.toInt() ??
         (current - allocated).clamp(0, 999999999).toInt();
 
     int minStock = 0;

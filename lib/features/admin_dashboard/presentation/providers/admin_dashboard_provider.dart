@@ -60,13 +60,27 @@ final adminLastRefreshedProvider =
 
 /// Per-order stage rollup computed from already-fetched active stages.
 class AdminOrderStageSummary {
+  final String? runningStage;
+  final String? runningOwner;
+  final String? currentStageLabel;
+  final String? currentOwner;
   final int totalStages;
   final int completedStages;
   final int inProgressStages;
   final int pendingApprovalStages;
   final int blockedOrReworkStages;
 
+  double get stageProgress =>
+      totalStages > 0 ? (completedStages / totalStages).clamp(0.0, 1.0) : 0.0;
+
+  String? get displayStage => runningStage ?? currentStageLabel;
+  String? get displayOwner => runningOwner ?? currentOwner;
+
   const AdminOrderStageSummary({
+    this.runningStage,
+    this.runningOwner,
+    this.currentStageLabel,
+    this.currentOwner,
     required this.totalStages,
     required this.completedStages,
     required this.inProgressStages,
@@ -335,7 +349,11 @@ final adminDashboardSummaryProvider = Provider<AdminDashboardSummary>((ref) {
 
   for (final s in activeStages) {
     if (s.orderId.isNotEmpty) {
-      stageBuckets.putIfAbsent(s.orderId, () => []).add(s);
+      final orderId =
+          ordersById[s.orderId]?.id ??
+          ordersByNumber[s.orderId]?.id ??
+          s.orderId;
+      stageBuckets.putIfAbsent(orderId, () => []).add(s);
     }
     if (s.isInProgress) {
       stageInProgress++;
@@ -354,8 +372,58 @@ final adminDashboardSummaryProvider = Provider<AdminDashboardSummary>((ref) {
 
   final orderStageSummaries = <String, AdminOrderStageSummary>{};
   for (final entry in stageBuckets.entries) {
-    final list = entry.value;
+    final list = [...entry.value]
+      ..sort((a, b) => a.sequence.compareTo(b.sequence));
+    final running = list.where((stage) => stage.isInProgress).firstOrNull;
+    final blockedOrRework = list
+        .where((stage) => stage.isBlocked || stage.isReworkRequired)
+        .firstOrNull;
+    final pendingApproval = list
+        .where((stage) => stage.isPendingApproval)
+        .firstOrNull;
+    final assigned = list.where((stage) => stage.isAssigned).firstOrNull;
+    final notStarted = list.where((stage) => stage.isNotStarted).firstOrNull;
+
+    final String? currentStageLabel;
+    final String? currentOwner;
+    if (running != null) {
+      currentStageLabel = running.name;
+      currentOwner = running.hasAssignedOperator
+          ? running.assignedOperatorsDisplay
+          : null;
+    } else if (blockedOrRework != null) {
+      final prefix = blockedOrRework.isReworkRequired ? 'Rework' : 'Blocked';
+      currentStageLabel = '$prefix · ${blockedOrRework.name}';
+      currentOwner = blockedOrRework.hasAssignedOperator
+          ? blockedOrRework.assignedOperatorsDisplay
+          : null;
+    } else if (pendingApproval != null) {
+      currentStageLabel = 'Awaiting approval · ${pendingApproval.name}';
+      currentOwner = pendingApproval.hasAssignedOperator
+          ? pendingApproval.assignedOperatorsDisplay
+          : null;
+    } else if (assigned != null) {
+      currentStageLabel = 'Assigned · ${assigned.name}';
+      currentOwner = assigned.hasAssignedOperator
+          ? assigned.assignedOperatorsDisplay
+          : null;
+    } else if (notStarted != null) {
+      currentStageLabel = 'Next · ${notStarted.name}';
+      currentOwner = notStarted.hasAssignedOperator
+          ? notStarted.assignedOperatorsDisplay
+          : null;
+    } else {
+      currentStageLabel = null;
+      currentOwner = null;
+    }
+
     orderStageSummaries[entry.key] = AdminOrderStageSummary(
+      runningStage: running?.name,
+      runningOwner: running?.hasAssignedOperator == true
+          ? running!.assignedOperatorsDisplay
+          : null,
+      currentStageLabel: currentStageLabel,
+      currentOwner: currentOwner,
       totalStages: list.length,
       completedStages: list.where((s) => s.isCompleted).length,
       inProgressStages: list.where((s) => s.isInProgress).length,
