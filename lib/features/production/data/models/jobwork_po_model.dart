@@ -22,7 +22,18 @@ class JobworkPoItemModel {
   final double grinding; // Grinding value / rate (M/G)
   final double rate; // Unit rate
   final bool rateOverridden; // Keep this M/G unit price instead of recomputing it.
-  final double total; // Total amount = rate * nos
+  final double total; // Total amount = rate * nos (or weight * nos * rate for MAT)
+
+  /// Single-piece weight (kg) from mm dimensions: THK * WIDTH * LENGTH / 127000.
+  double get weightKg {
+    final t = double.tryParse(thk.trim()) ?? 0.0;
+    final w = double.tryParse(width.trim()) ?? 0.0;
+    final l = double.tryParse(length.trim()) ?? 0.0;
+    if (t <= 0 || w <= 0 || l <= 0) return 0.0;
+    return (t * w * l) / 127000.0;
+  }
+
+  double get materialTotal => (weightKg * nos * rate * 100).roundToDouble() / 100;
 
   const JobworkPoItemModel({
     required this.srNo,

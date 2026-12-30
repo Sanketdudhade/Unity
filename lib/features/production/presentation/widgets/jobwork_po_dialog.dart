@@ -299,13 +299,17 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
     final pricing = _pricing;
     for (int i = 0; i < _items.length; i++) {
       final it = _items[i].copyWith(srNo: i + 1);
-      _items[i] = _area ? pricing.calculate(it) : it.copyWith(total: it.rate * it.nos);
+      _items[i] = _area
+          ? pricing.calculate(it)
+          : it.copyWith(total: isMaterialOrder ? it.materialTotal : it.rate * it.nos);
     }
   }
 
   void _changeItem(int idx, JobworkPoItemModel item) {
     setState(() {
-      _items[idx] = _area ? _pricing.calculate(item) : item.copyWith(total: item.rate * item.nos);
+      _items[idx] = _area
+          ? _pricing.calculate(item)
+          : item.copyWith(total: isMaterialOrder ? item.materialTotal : item.rate * item.nos);
     });
   }
 
@@ -746,17 +750,30 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                             DataColumn(label: Text('Rate')),
                             DataColumn(label: Text('Amount')),
                           ]
-                        : const [
-                            DataColumn(label: Text('#')),
-                            DataColumn(label: Text('Description')),
-                            DataColumn(label: Text('THK')),
-                            DataColumn(label: Text('WIDTH')),
-                            DataColumn(label: Text('LENGTH')),
-                            DataColumn(label: Text('GRADE')),
-                            DataColumn(label: Text('NOS')),
-                            DataColumn(label: Text('Rate')),
-                            DataColumn(label: Text('Total')),
-                          ],
+                        : po.isMaterialOrder
+                            ? const [
+                                DataColumn(label: Text('#')),
+                                DataColumn(label: Text('Description')),
+                                DataColumn(label: Text('THK')),
+                                DataColumn(label: Text('WIDTH')),
+                                DataColumn(label: Text('LENGTH')),
+                                DataColumn(label: Text('GRADE')),
+                                DataColumn(label: Text('NOS')),
+                                DataColumn(label: Text('WEIGHT(kg)')),
+                                DataColumn(label: Text('Rate(Rs/kg)')),
+                                DataColumn(label: Text('Total')),
+                              ]
+                            : const [
+                                DataColumn(label: Text('#')),
+                                DataColumn(label: Text('Description')),
+                                DataColumn(label: Text('THK')),
+                                DataColumn(label: Text('WIDTH')),
+                                DataColumn(label: Text('LENGTH')),
+                                DataColumn(label: Text('GRADE')),
+                                DataColumn(label: Text('NOS')),
+                                DataColumn(label: Text('Rate')),
+                                DataColumn(label: Text('Total')),
+                              ],
                     rows: po.items.map((it) {
                       return DataRow(
                         cells: po.isVmc
@@ -776,6 +793,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                                 DataCell(Text(it.length)),
                                 DataCell(Text(it.grade)),
                                 DataCell(Text('${it.nos}')),
+                                if (po.isMaterialOrder) DataCell(Text(it.weightKg.toStringAsFixed(2))),
                                 DataCell(Text(it.rate.toStringAsFixed(2))),
                                 DataCell(Text(it.total.toStringAsFixed(2), style: const TextStyle(fontWeight: FontWeight.w600))),
                               ],
@@ -1763,19 +1781,21 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
       dataRowMinHeight: 48,
       dataRowMaxHeight: 56,
       headingRowColor: WidgetStateProperty.all(isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-      columns: const [
-        DataColumn(label: Text('#', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-        DataColumn(label: Text('DESCRIPTION', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-        DataColumn(label: Text('THK (mm)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-        DataColumn(label: Text('WIDTH', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-        DataColumn(label: Text('LENGTH', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-        DataColumn(label: Text('GRADE', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-        DataColumn(label: Text('NOS', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-        DataColumn(label: Text('MILLING', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-        DataColumn(label: Text('GRINDING', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-        DataColumn(label: Text('RATE (Rs)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-        DataColumn(label: Text('TOTAL (Rs)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-        DataColumn(label: SizedBox(width: 28)),
+      columns: [
+        const DataColumn(label: Text('#', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        const DataColumn(label: Text('DESCRIPTION', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        const DataColumn(label: Text('THK (mm)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        const DataColumn(label: Text('WIDTH', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        const DataColumn(label: Text('LENGTH', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        const DataColumn(label: Text('GRADE', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        const DataColumn(label: Text('NOS', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        const DataColumn(label: Text('MILLING', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        const DataColumn(label: Text('GRINDING', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        if (isMaterialOrder)
+          const DataColumn(label: Text('WEIGHT(kg)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        DataColumn(label: Text(isMaterialOrder ? 'Rate(Rs/kg)' : 'RATE (Rs)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        const DataColumn(label: Text('TOTAL (Rs)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        const DataColumn(label: SizedBox(width: 28)),
       ],
       rows: _items.asMap().entries.map((entry) {
         final idx = entry.key;
@@ -1805,7 +1825,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                   initialValue: it.thk,
                   decoration: _cellInputDecoration,
                   style: const TextStyle(fontSize: 12.5),
-                  onChanged: (val) => _items[idx] = _items[idx].copyWith(thk: val),
+                  onChanged: (val) => _changeItem(idx, _items[idx].copyWith(thk: val)),
                 ),
               ),
             ),
@@ -1903,6 +1923,13 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                 ),
               ),
             ),
+            if (isMaterialOrder)
+              DataCell(
+                Text(
+                  it.weightKg.toStringAsFixed(2),
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                ),
+              ),
             DataCell(
               SizedBox(
                 width: 74,
@@ -1913,10 +1940,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                   style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
                   onChanged: (val) {
                     final r = double.tryParse(val) ?? 0.0;
-                    setState(() {
-                      final cur = _items[idx];
-                      _items[idx] = cur.copyWith(rate: r, total: r * cur.nos);
-                    });
+                    _changeItem(idx, _items[idx].copyWith(rate: r));
                   },
                 ),
               ),
@@ -1924,7 +1948,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             ],
             DataCell(
               Text(
-                it.total.toStringAsFixed(_area ? 2 : 1),
+                it.total.toStringAsFixed(_area || isMaterialOrder ? 2 : 1),
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
               ),
             ),

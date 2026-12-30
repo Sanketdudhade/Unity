@@ -49,7 +49,7 @@ class ProductionRepository {
       return snapshot.docs
           .map((doc) => ProductionOrder.fromFirestore(doc))
           .toList()
-        ..sort((a, b) => (b.updatedAt ?? DateTime(2000)).compareTo(a.updatedAt ?? DateTime(2000)));
+        ..sort(ProductionOrder.compareByOrderNumber);
     });
   }
 
@@ -152,7 +152,7 @@ class ProductionRepository {
     void emit() {
       if (controller.isClosed || (!quotationLoaded && !poLoaded)) return;
       final merged = <String, ProductionOrder>{...quotationOrders, ...poOrders}.values.toList()
-        ..sort((a, b) => (b.updatedAt ?? DateTime(2000)).compareTo(a.updatedAt ?? DateTime(2000)));
+        ..sort(ProductionOrder.compareByOrderNumber);
       controller.add(merged);
     }
 

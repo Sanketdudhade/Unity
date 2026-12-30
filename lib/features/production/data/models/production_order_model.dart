@@ -50,6 +50,33 @@ class ProductionOrder {
       RegExp(r'\s*-\s*mod\s*(\d+)$', caseSensitive: false);
   static final RegExp _modOrderSuffixPattern =
       RegExp(r'-MOD\d+$', caseSensitive: false);
+  static final RegExp _orderNumberChunkPattern = RegExp(r'\d+|\D+');
+
+  /// Natural descending sort by [orderNumber] so latest work orders appear
+  /// first (`10000` before `3190` before `3189`, `WO-100-MOD1` before `WO-100`).
+  static int compareByOrderNumber(ProductionOrder a, ProductionOrder b) {
+    final aChunks = _orderNumberChunkPattern
+        .allMatches(a.orderNumber.trim())
+        .map((m) => m.group(0)!)
+        .toList();
+    final bChunks = _orderNumberChunkPattern
+        .allMatches(b.orderNumber.trim())
+        .map((m) => m.group(0)!)
+        .toList();
+    final len = aChunks.length < bChunks.length ? aChunks.length : bChunks.length;
+    for (var i = 0; i < len; i++) {
+      final ac = aChunks[i];
+      final bc = bChunks[i];
+      final an = BigInt.tryParse(ac);
+      final bn = BigInt.tryParse(bc);
+      final cmp = (an != null && bn != null)
+          ? bn.compareTo(an)
+          : bc.toLowerCase().compareTo(ac.toLowerCase());
+      if (cmp != 0) return cmp;
+    }
+    final lenCmp = bChunks.length.compareTo(aChunks.length);
+    return lenCmp != 0 ? lenCmp : b.id.compareTo(a.id);
+  }
 
   /// Strips trailing `- Mod N` suffix so modification batches match their base product.
   static String baseProductName(String productName) {

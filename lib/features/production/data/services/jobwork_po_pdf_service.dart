@@ -290,23 +290,39 @@ class JobworkPoPdfService {
     );
   }
 
-  /// M/G, W/C & Material items table matching the exact 11-column spreadsheet layout.
+  /// M/G, W/C & Material items table (12 columns for Material PO with WEIGHT(kg), 11 otherwise).
   static pw.Widget _buildMgItemsTable(JobworkPoModel po) {
-    const widths = <int, pw.TableColumnWidth>{
-      0: pw.FixedColumnWidth(29), // SR NO
-      1: pw.FlexColumnWidth(3.1), // DESCRIPTION
-      2: pw.FixedColumnWidth(38), // THK
-      3: pw.FixedColumnWidth(36), // WIDTH
-      4: pw.FixedColumnWidth(42), // LENGTH
-      5: pw.FixedColumnWidth(44), // GRADE
-      6: pw.FixedColumnWidth(28), // NOS
-      7: pw.FixedColumnWidth(46), // MILLING
-      8: pw.FixedColumnWidth(49), // GRINDING
-      9: pw.FixedColumnWidth(42), // RATE
-      10: pw.FixedColumnWidth(48), // TOTAL
-    };
+    final isMat = po.isMaterialOrder;
+    final widths = isMat
+        ? const <int, pw.TableColumnWidth>{
+            0: pw.FixedColumnWidth(24), // SR NO
+            1: pw.FlexColumnWidth(2.8), // DESCRIPTION
+            2: pw.FixedColumnWidth(32), // THK
+            3: pw.FixedColumnWidth(32), // WIDTH
+            4: pw.FixedColumnWidth(36), // LENGTH
+            5: pw.FixedColumnWidth(38), // GRADE
+            6: pw.FixedColumnWidth(24), // NOS
+            7: pw.FixedColumnWidth(38), // MILLING
+            8: pw.FixedColumnWidth(41), // GRINDING
+            9: pw.FixedColumnWidth(44), // WEIGHT(kg)
+            10: pw.FixedColumnWidth(44), // Rate(Rs/kg)
+            11: pw.FixedColumnWidth(48), // TOTAL
+          }
+        : const <int, pw.TableColumnWidth>{
+            0: pw.FixedColumnWidth(29), // SR NO
+            1: pw.FlexColumnWidth(3.1), // DESCRIPTION
+            2: pw.FixedColumnWidth(38), // THK
+            3: pw.FixedColumnWidth(36), // WIDTH
+            4: pw.FixedColumnWidth(42), // LENGTH
+            5: pw.FixedColumnWidth(44), // GRADE
+            6: pw.FixedColumnWidth(28), // NOS
+            7: pw.FixedColumnWidth(46), // MILLING
+            8: pw.FixedColumnWidth(49), // GRINDING
+            9: pw.FixedColumnWidth(42), // RATE
+            10: pw.FixedColumnWidth(48), // TOTAL
+          };
 
-    const headers = [
+    final headers = [
       'SR NO',
       'DESCRIPTION',
       'THK',
@@ -316,7 +332,8 @@ class JobworkPoPdfService {
       'NOS',
       'MILLING',
       'GRINDING',
-      'RATE',
+      if (isMat) 'WEIGHT(kg)',
+      isMat ? 'Rate(Rs/kg)' : 'RATE',
       'TOTAL',
     ];
 
@@ -333,7 +350,7 @@ class JobworkPoPdfService {
         // Crisp white header row
         pw.TableRow(
           children: headers
-              .map((h) => _cell(h, align: pw.Alignment.center, bold: true, fontSize: 7.2, vPad: 8))
+              .map((h) => _cell(h, align: pw.Alignment.center, bold: true, fontSize: isMat ? 6.5 : 7.2, vPad: 8))
               .toList(),
         ),
         // Item rows
@@ -348,12 +365,13 @@ class JobworkPoPdfService {
                 _cell('${item.nos}', align: pw.Alignment.center),
                 _cell(item.milling > 0 ? fmtTrim(item.milling) : '', align: pw.Alignment.centerLeft),
                 _cell(item.grinding > 0 ? fmtTrim(item.grinding) : '', align: pw.Alignment.centerLeft),
-                _cell(item.rate > 0 ? item.rate.toStringAsFixed(0) : '', align: pw.Alignment.center, bold: true),
-                _cell(item.total.toStringAsFixed(0), align: pw.Alignment.center, bold: true),
+                if (isMat) _cell(item.weightKg.toStringAsFixed(2), align: pw.Alignment.center),
+                _cell(item.rate > 0 ? (isMat ? item.rate.toStringAsFixed(2) : item.rate.toStringAsFixed(0)) : '', align: pw.Alignment.center, bold: true),
+                _cell(item.total.toStringAsFixed(isMat ? 2 : 0), align: pw.Alignment.center, bold: true),
               ],
             )),
         // Blank spacer row
-        pw.TableRow(children: List.generate(11, (_) => pw.SizedBox(height: 11))),
+        pw.TableRow(children: List.generate(headers.length, (_) => pw.SizedBox(height: 11))),
         // Subtotal row aligned directly under NOS / MILLING-GRINDING / TOTAL
         pw.TableRow(
           children: [
@@ -366,6 +384,7 @@ class JobworkPoPdfService {
             _cell(po.totalNos.toStringAsFixed(2), align: pw.Alignment.center, bold: true, fontSize: 7.5),
             _cell('SUB', align: pw.Alignment.centerRight, bold: true, fontSize: 7.5),
             _cell('TOTAL', align: pw.Alignment.centerLeft, bold: true, fontSize: 7.5),
+            if (isMat) _cell(''),
             _cell(''),
             _cell(po.subTotal.toStringAsFixed(2), align: pw.Alignment.centerRight, bold: true, fontSize: 7.8),
           ],

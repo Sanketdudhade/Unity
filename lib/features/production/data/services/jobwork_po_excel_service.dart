@@ -414,9 +414,23 @@ class JobworkPoExcelService {
       writeEmptyRow();
 
       // Table Header
+      final isMat = po.isMaterialOrder;
+      final totalCol = isMat ? 'M' : 'L';
       sb.writeln('    <row r="$r">');
-      const headers = ['SR NO', 'DESCRIPTION', 'THICKNESS', 'WIDTH', 'LENGTH',
-        'GRADE', 'NOS', 'MILLING', 'GRINDING', 'RATE', 'TOTAL'];
+      final headers = [
+        'SR NO',
+        'DESCRIPTION',
+        'THICKNESS',
+        'WIDTH',
+        'LENGTH',
+        'GRADE',
+        'NOS',
+        'MILLING',
+        'GRINDING',
+        if (isMat) 'WEIGHT(kg)',
+        isMat ? 'Rate(Rs/kg)' : 'RATE',
+        'TOTAL',
+      ];
       for (var i = 0; i < headers.length; i++) {
         writeStringCell(String.fromCharCode(66 + i), headers[i], style: 2);
       }
@@ -460,8 +474,14 @@ class JobworkPoExcelService {
           writeNumCell('H', it.nos);
           writeNumCell('I', it.milling);
           writeNumCell('J', it.grinding);
-          writeNumCell('K', it.rate);
-          writeNumCell('L', it.total);
+          if (isMat) {
+            writeNumCell('K', double.parse(it.weightKg.toStringAsFixed(2)));
+            writeNumCell('L', it.rate);
+            writeNumCell('M', it.total);
+          } else {
+            writeNumCell('K', it.rate);
+            writeNumCell('L', it.total);
+          }
         }
         sb.writeln('    </row>');
         r++;
@@ -475,7 +495,7 @@ class JobworkPoExcelService {
       sb.writeln('    <row r="$r">');
       writeNumCell('H', po.totalNos, formula: area ? 'SUM(H$first:H$last)' : null);
       writeStringCell('I', 'SUB TOTAL', style: 4);
-      writeNumCell('L', po.subTotal, style: 1, formula: area ? 'ROUND(SUM(L$first:L$last),2)' : null);
+      writeNumCell(totalCol, po.subTotal, style: 1, formula: area ? 'ROUND(SUM(L$first:L$last),2)' : null);
       sb.writeln('    </row>');
       r++;
 
@@ -495,13 +515,13 @@ class JobworkPoExcelService {
       } else if (po.taxRate > 0) {
         sb.writeln('    <row r="$r">');
         writeStringCell('I', 'TAX (18%)');
-        writeNumCell('L', po.cgstAmount + po.sgstAmount);
+        writeNumCell(totalCol, po.cgstAmount + po.sgstAmount);
         sb.writeln('    </row>');
         r++;
 
         sb.writeln('    <row r="$r">');
         writeStringCell('I', 'GRAND TOTAL');
-        writeNumCell('L', po.grandTotal);
+        writeNumCell(totalCol, po.grandTotal);
         sb.writeln('    </row>');
         r++;
       }

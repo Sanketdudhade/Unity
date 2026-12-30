@@ -198,5 +198,49 @@ void main() {
       expect(ssXml, contains('W/C  JOBWORK PO'));
       expect(ssXml, contains('DIE INS 1'));
     });
+
+    test('Material PO computes WEIGHT(kg) and total from weight * nos * rate', () async {
+      const topPlate = JobworkPoItemModel(
+        srNo: 1,
+        description: 'TOP PLATE',
+        thk: '50',
+        width: '375',
+        length: '500',
+        grade: 'MS',
+        nos: 2,
+        rate: 170.0,
+        total: 0.0,
+      );
+
+      expect(topPlate.weightKg, closeTo(50 * 375 * 500 / 127000.0, 0.0001));
+      expect(topPlate.materialTotal, closeTo(topPlate.weightKg * 2 * 170.0, 0.01));
+
+      final matPo = JobworkPoModel(
+        id: 'po_mat_01',
+        poNumber: '501/2026-27',
+        orderId: 'WO-3189',
+        orderNumber: '3189',
+        productName: 'BLANKING TOOL',
+        processId: 'proc_2',
+        poType: 'MAT',
+        date: DateTime(2026, 12, 30),
+        vendorName: 'SANKET ENGINEERING',
+        items: [topPlate.copyWith(total: topPlate.materialTotal)],
+        subTotal: topPlate.materialTotal,
+        taxRate: 18.0,
+        cgstAmount: topPlate.materialTotal * 0.09,
+        sgstAmount: topPlate.materialTotal * 0.09,
+        grandTotal: topPlate.materialTotal * 1.18,
+      );
+
+      final pdfBytes = await JobworkPoPdfService.generatePdf(matPo);
+      expect(pdfBytes, isNotEmpty);
+
+      final xlsxBytes = JobworkPoExcelService.generateXlsx(matPo);
+      final archive = ZipDecoder().decodeBytes(xlsxBytes);
+      final ssXml = utf8.decode(archive.findFile('xl/sharedStrings.xml')!.content as List<int>);
+      expect(ssXml, contains('WEIGHT(kg)'));
+      expect(ssXml, contains('Rate(Rs/kg)'));
+    });
   });
 }
