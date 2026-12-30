@@ -50,7 +50,9 @@ class JobworkPoExcelService {
     // 4. xl/workbook.xml
     final sheetName = po.isVmc
         ? 'PURCHASE ORDER'
-        : (po.isWireCut ? 'W-C JOBWORK PO' : 'M-G JOBWORK PO');
+        : (po.isWireCut
+            ? 'W-C JOBWORK PO'
+            : (po.isMaterialOrder ? 'MATERIAL PO' : 'M-G JOBWORK PO'));
     final workbookXml = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheets>
@@ -332,7 +334,7 @@ class JobworkPoExcelService {
 
       // Row 2: Title
       sb.writeln('    <row r="$r">');
-      writeStringCell('B', po.isWireCut ? 'W/C  JOBWORK PO' : 'M/G  JOBWORK PO', style: 4);
+      writeStringCell('B', po.isWireCut ? 'W/C  JOBWORK PO' : (po.isMaterialOrder ? 'MATERIAL  PO' : 'M/G  JOBWORK PO'), style: 4);
       sb.writeln('    </row>');
       r++;
 

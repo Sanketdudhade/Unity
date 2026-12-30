@@ -475,6 +475,29 @@ class _ProcessStageActionsDialogState extends ConsumerState<ProcessStageActionsD
                   },
                 ),
               ],
+              if (widget.process.sequence == 2 ||
+                  widget.process.name.toUpperCase().contains('MATERIAL ORDER')) ...[
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.request_quote_rounded, size: 13, color: Color(0xFF0284C7)),
+                  label: const Text(
+                    'Material PO',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0284C7)),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    visualDensity: VisualDensity.compact,
+                    side: const BorderSide(color: Color(0xFF0284C7)),
+                  ),
+                  onPressed: () {
+                    JobworkPoDialog.show(
+                      context,
+                      order: widget.order,
+                      process: widget.process,
+                    );
+                  },
+                ),
+              ],
               if (widget.process.sequence == 4 ||
                   widget.process.name.toUpperCase().contains('M&G') ||
                   widget.process.name.toUpperCase().contains('MILLING')) ...[

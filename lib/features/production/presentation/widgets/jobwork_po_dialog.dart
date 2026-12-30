@@ -58,9 +58,14 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
     final u = widget.process.name.toUpperCase();
     return u.contains('W/C') || u.contains('WIRE CUT');
   }
+  bool get isMaterialOrder =>
+      widget.process.sequence == 2 ||
+      widget.process.name.toUpperCase().contains('MATERIAL ORDER');
 
-  String get _poType => isVmc ? 'VMC' : (isWireCut ? 'W_C' : 'M_G');
-  String get _stageShortLabel => isVmc ? 'VMC' : (isWireCut ? 'W/C' : 'M/G');
+  String get _poType =>
+      isVmc ? 'VMC' : (isWireCut ? 'W_C' : (isMaterialOrder ? 'MAT' : 'M_G'));
+  String get _stageShortLabel =>
+      isVmc ? 'VMC' : (isWireCut ? 'W/C' : (isMaterialOrder ? 'Material' : 'M/G'));
 
   // Header controllers
   final _addressForm = GlobalKey<FormState>();
@@ -397,9 +402,15 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                       itemBuilder: (context, idx) {
                         final comp = components[idx];
                         final isSelected = selectedIds.contains(comp.id);
-                        final thk = comp.finishHeight.isNotEmpty ? comp.finishHeight : comp.rowHeight;
-                        final w = comp.finishWidth.isNotEmpty ? comp.finishWidth : comp.rowWidth;
-                        final l = comp.finishLength.isNotEmpty ? comp.finishLength : comp.rowLength;
+                        final thk = isMaterialOrder
+                            ? (comp.rowHeight.isNotEmpty ? comp.rowHeight : comp.finishHeight)
+                            : (comp.finishHeight.isNotEmpty ? comp.finishHeight : comp.rowHeight);
+                        final w = isMaterialOrder
+                            ? (comp.rowWidth.isNotEmpty ? comp.rowWidth : comp.finishWidth)
+                            : (comp.finishWidth.isNotEmpty ? comp.finishWidth : comp.rowWidth);
+                        final l = isMaterialOrder
+                            ? (comp.rowLength.isNotEmpty ? comp.rowLength : comp.finishLength)
+                            : (comp.finishLength.isNotEmpty ? comp.finishLength : comp.rowLength);
 
                         return CheckboxListTile(
                           value: isSelected,
@@ -461,9 +472,15 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
               total: total,
             ));
           } else {
-            final thk = comp.finishHeight.isNotEmpty ? comp.finishHeight : comp.rowHeight;
-            final w = comp.finishWidth.isNotEmpty ? comp.finishWidth : comp.rowWidth;
-            final l = comp.finishLength.isNotEmpty ? comp.finishLength : comp.rowLength;
+            final thk = isMaterialOrder
+                ? (comp.rowHeight.isNotEmpty ? comp.rowHeight : comp.finishHeight)
+                : (comp.finishHeight.isNotEmpty ? comp.finishHeight : comp.rowHeight);
+            final w = isMaterialOrder
+                ? (comp.rowWidth.isNotEmpty ? comp.rowWidth : comp.finishWidth)
+                : (comp.finishWidth.isNotEmpty ? comp.finishWidth : comp.rowWidth);
+            final l = isMaterialOrder
+                ? (comp.rowLength.isNotEmpty ? comp.rowLength : comp.finishLength)
+                : (comp.finishLength.isNotEmpty ? comp.finishLength : comp.rowLength);
             final grade = comp.material.isNotEmpty || _area ? comp.material : 'MS';
             final defaultRate = _area ? 0.0 : (grade.toUpperCase().contains('D2') ? 180.0 : 170.0);
             final total = defaultRate * comp.qty;
@@ -628,11 +645,194 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
     );
   }
 
+  Future<void> _handleDownloadPdf(JobworkPoModel po) async {
+    try {
+      final bytes = await JobworkPoPdfService.generatePdf(po);
+      final cleanNum = po.poNumber.replaceAll('/', '_');
+      final prefix = po.isVmc
+          ? 'VMC_PO'
+          : (po.isWireCut
+              ? 'WC_Jobwork_PO'
+              : (po.isMaterialOrder ? 'Material_PO' : 'Jobwork_PO'));
+      final fileName = '${prefix}_$cleanNum.pdf';
+
+      final saved = await FilePicker.saveFile(
+        dialogTitle: 'Save PO PDF',
+        fileName: fileName,
+        bytes: bytes,
+      );
+
+      if (saved != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Saved $fileName successfully!')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to download PDF: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  Future<void> _showViewPoDialog(JobworkPoModel po) async {
+    final dateFormat = DateFormat('yyyy-MM-dd');
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        title: Row(
+          children: [
+            const Icon(Icons.description_outlined, color: Color(0xFF0F766E)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('PO No: ${po.poNumber}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            ),
+            IconButton(
+              icon: const Icon(Icons.close_rounded),
+              onPressed: () => Navigator.pop(ctx),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: min(820.0, MediaQuery.sizeOf(ctx).width - 48),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 6,
+                  children: [
+                    Text('Dated: ${dateFormat.format(po.date)}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                    Text('Status: ${po.status}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.green)),
+                    if (po.suppliersRef.isNotEmpty) Text("Ref: ${po.suppliersRef}", style: const TextStyle(fontSize: 12.5)),
+                    if (po.paymentTerms.isNotEmpty) Text('Terms: ${po.paymentTerms}', style: const TextStyle(fontSize: 12.5)),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Theme.of(ctx).colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Vendor: ${po.vendorName}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                      if (po.vendorGstin.isNotEmpty) Text('GSTIN: ${po.vendorGstin}', style: const TextStyle(fontSize: 12)),
+                      if (po.vendorAddress.isNotEmpty) Text(po.vendorAddress, style: const TextStyle(fontSize: 12)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: DataTable(
+                    headingRowHeight: 36,
+                    dataRowMinHeight: 34,
+                    dataRowMaxHeight: 44,
+                    columnSpacing: 12,
+                    columns: po.isVmc
+                        ? const [
+                            DataColumn(label: Text('#')),
+                            DataColumn(label: Text('Description')),
+                            DataColumn(label: Text('HSN')),
+                            DataColumn(label: Text('NOS')),
+                            DataColumn(label: Text('Rate')),
+                            DataColumn(label: Text('Amount')),
+                          ]
+                        : const [
+                            DataColumn(label: Text('#')),
+                            DataColumn(label: Text('Description')),
+                            DataColumn(label: Text('THK')),
+                            DataColumn(label: Text('WIDTH')),
+                            DataColumn(label: Text('LENGTH')),
+                            DataColumn(label: Text('GRADE')),
+                            DataColumn(label: Text('NOS')),
+                            DataColumn(label: Text('Rate')),
+                            DataColumn(label: Text('Total')),
+                          ],
+                    rows: po.items.map((it) {
+                      return DataRow(
+                        cells: po.isVmc
+                            ? [
+                                DataCell(Text('${it.srNo}')),
+                                DataCell(Text(it.description)),
+                                DataCell(Text(it.hsnCode)),
+                                DataCell(Text('${it.nos}')),
+                                DataCell(Text(it.rate.toStringAsFixed(2))),
+                                DataCell(Text(it.total.toStringAsFixed(2), style: const TextStyle(fontWeight: FontWeight.w600))),
+                              ]
+                            : [
+                                DataCell(Text('${it.srNo}')),
+                                DataCell(Text(it.description)),
+                                DataCell(Text(it.thk)),
+                                DataCell(Text(it.width)),
+                                DataCell(Text(it.length)),
+                                DataCell(Text(it.grade)),
+                                DataCell(Text('${it.nos}')),
+                                DataCell(Text(it.rate.toStringAsFixed(2))),
+                                DataCell(Text(it.total.toStringAsFixed(2), style: const TextStyle(fontWeight: FontWeight.w600))),
+                              ],
+                      );
+                    }).toList(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text('Subtotal: Rs. ${po.subTotal.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                      Text('CGST 9%: Rs. ${po.cgstAmount.toStringAsFixed(2)}   SGST 9%: Rs. ${po.sgstAmount.toStringAsFixed(2)}', style: const TextStyle(fontSize: 12)),
+                      Text('Grand Total: Rs. ${po.grandTotal.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: Color(0xFF0F766E))),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.edit_outlined, size: 16),
+            label: const Text('Edit'),
+            onPressed: () {
+              Navigator.pop(ctx);
+              _startCreateNewPo(po);
+            },
+          ),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.print_rounded, size: 16),
+            label: const Text('Print'),
+            onPressed: () => JobworkPoPdfService.printPo(po),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0F766E), foregroundColor: Colors.white),
+            icon: const Icon(Icons.download_rounded, size: 16),
+            label: const Text('Download PDF'),
+            onPressed: () => _handleDownloadPdf(po),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _handleExportExcel(JobworkPoModel po) async {
     try {
       final bytes = JobworkPoExcelService.generateXlsx(po);
       final cleanNum = po.poNumber.replaceAll('/', '_');
-      final prefix = po.isVmc ? 'VMC_PO' : (po.isWireCut ? 'WC_Jobwork_PO' : 'Jobwork_PO');
+      final prefix = po.isVmc
+          ? 'VMC_PO'
+          : (po.isWireCut
+              ? 'WC_Jobwork_PO'
+              : (po.isMaterialOrder ? 'Material_PO' : 'Jobwork_PO'));
       final fileName = '${prefix}_$cleanNum.xlsx';
 
       final saved = await FilePicker.saveFile(
@@ -694,12 +894,16 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
 
     final badgeColor = isVmc
         ? const Color(0xFF0F766E)
-        : (isWireCut ? const Color(0xFF7C3AED) : const Color(0xFFEA580C));
+        : (isWireCut
+            ? const Color(0xFF7C3AED)
+            : (isMaterialOrder ? const Color(0xFF0284C7) : const Color(0xFFEA580C)));
     final titleText = isVmc
         ? 'VMC Jobwork Purchase Order (Vertical Machining Centre)'
         : (isWireCut
             ? 'W/C Jobwork Purchase Order (Wire Cutting)'
-            : 'M/G Jobwork Purchase Order (Milling & Grinding)');
+            : (isMaterialOrder
+                ? 'Material Purchase Order (Raw Material)'
+                : 'M/G Jobwork Purchase Order (Milling & Grinding)'));
 
     return Dialog(
       insetPadding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 32, vertical: isMobile ? 16 : 24),
@@ -790,7 +994,29 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
             Expanded(
               child: _isCreating
                   ? _buildCreatePoForm(context, orgId, matchingProduct, isDark)
-                  : _buildPoListView(context, orgId, pos, isDark, isAdmin),
+                  : (posAsync.hasError
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.error_outline_rounded, color: Colors.red, size: 42),
+                                const SizedBox(height: 10),
+                                Text('Could not load saved POs:\n${posAsync.error}', textAlign: TextAlign.center),
+                                const SizedBox(height: 12),
+                                ElevatedButton.icon(
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Retry'),
+                                  onPressed: () => ref.invalidate(jobworkPosStreamProvider(widget.order.id)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      : (posAsync.isLoading && allPos.isEmpty
+                          ? const Center(child: CircularProgressIndicator())
+                          : _buildPoListView(context, orgId, pos, isDark, isAdmin))),
             ),
           ],
         ),
@@ -878,19 +1104,24 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                   ),
                   child: Text(po.status, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.green)),
                 ),
-                if (po.isVmc || po.isWireCut)
+                if (po.isVmc || po.isWireCut || po.isMaterialOrder)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: (po.isWireCut ? Colors.purple : Colors.blue).withValues(alpha: 0.15),
+                      color: (po.isWireCut
+                              ? Colors.purple
+                              : (po.isMaterialOrder ? const Color(0xFF0284C7) : Colors.blue))
+                          .withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
-                      po.isWireCut ? 'W/C' : 'VMC',
+                      po.isWireCut ? 'W/C' : (po.isMaterialOrder ? 'MAT' : 'VMC'),
                       style: TextStyle(
                         fontSize: 9,
                         fontWeight: FontWeight.bold,
-                        color: po.isWireCut ? Colors.purple : Colors.blue,
+                        color: po.isWireCut
+                            ? Colors.purple
+                            : (po.isMaterialOrder ? const Color(0xFF0284C7) : Colors.blue),
                       ),
                     ),
                   ),
@@ -913,9 +1144,25 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             OutlinedButton.icon(
+              icon: const Icon(Icons.visibility_outlined, size: 16),
+              label: const Text('View'),
+              onPressed: () => _showViewPoDialog(po),
+            ),
+            if (isAdmin)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.edit_outlined, size: 16),
+                label: const Text('Edit'),
+                onPressed: () => _startCreateNewPo(po),
+              ),
+            OutlinedButton.icon(
               icon: const Icon(Icons.print_rounded, size: 16),
-              label: const Text('Print / PDF'),
+              label: const Text('Print'),
               onPressed: () => JobworkPoPdfService.printPo(po),
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+              label: const Text('Download PDF'),
+              onPressed: () => _handleDownloadPdf(po),
             ),
             OutlinedButton.icon(
               icon: const Icon(Icons.table_chart_rounded, size: 16),

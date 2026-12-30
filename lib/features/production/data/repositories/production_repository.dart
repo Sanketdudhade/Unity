@@ -1536,12 +1536,20 @@ class ProductionRepository {
     return firestore
         .collection(FirestorePaths.jobworkPosCollection(orgId))
         .where('orderId', isEqualTo: orderId)
-        .orderBy('createdAt', descending: true)
         .limit(limit)
         .snapshots()
-        .map((snap) => snap.docs
-            .map((doc) => JobworkPoModel.fromMap(doc.data(), doc.id))
-            .toList());
+        .map((snap) {
+          final list = snap.docs
+              .map((doc) => JobworkPoModel.fromMap(doc.data(), doc.id))
+              .toList();
+          // Sort client-side to avoid requiring a composite Firestore index on (orderId, createdAt).
+          list.sort((a, b) {
+            final aTime = a.createdAt ?? a.date;
+            final bTime = b.createdAt ?? b.date;
+            return bTime.compareTo(aTime);
+          });
+          return list;
+        });
   }
 
   /// Saves (creates or updates) an M/G Jobwork Purchase Order.
