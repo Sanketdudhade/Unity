@@ -397,9 +397,9 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                       itemBuilder: (context, idx) {
                         final comp = components[idx];
                         final isSelected = selectedIds.contains(comp.id);
-                        final thk = comp.rowHeight.isNotEmpty ? comp.rowHeight : comp.finishHeight;
-                        final w = comp.rowWidth.isNotEmpty ? comp.rowWidth : comp.finishWidth;
-                        final l = comp.rowLength.isNotEmpty ? comp.rowLength : comp.finishLength;
+                        final thk = comp.finishHeight.isNotEmpty ? comp.finishHeight : comp.rowHeight;
+                        final w = comp.finishWidth.isNotEmpty ? comp.finishWidth : comp.rowWidth;
+                        final l = comp.finishLength.isNotEmpty ? comp.finishLength : comp.rowLength;
 
                         return CheckboxListTile(
                           value: isSelected,
@@ -461,9 +461,9 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
               total: total,
             ));
           } else {
-            final thk = comp.rowHeight.isNotEmpty ? comp.rowHeight : comp.finishHeight;
-            final w = comp.rowWidth.isNotEmpty ? comp.rowWidth : comp.finishWidth;
-            final l = comp.rowLength.isNotEmpty ? comp.rowLength : comp.finishLength;
+            final thk = comp.finishHeight.isNotEmpty ? comp.finishHeight : comp.rowHeight;
+            final w = comp.finishWidth.isNotEmpty ? comp.finishWidth : comp.rowWidth;
+            final l = comp.finishLength.isNotEmpty ? comp.finishLength : comp.rowLength;
             final grade = comp.material.isNotEmpty || _area ? comp.material : 'MS';
             final defaultRate = _area ? 0.0 : (grade.toUpperCase().contains('D2') ? 180.0 : 170.0);
             final total = defaultRate * comp.qty;
