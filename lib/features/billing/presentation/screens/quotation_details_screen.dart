@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:unity/app/router/route_names.dart';
+import 'package:unity/core/firebase/firebase_providers.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
+import 'package:unity/features/reports/data/audit_log_service.dart';
 import '../../data/models/quotation_model.dart';
 import '../../data/services/indian_currency_formatter.dart';
 import '../../data/services/quotation_pdf_service.dart';
@@ -28,6 +30,21 @@ class _QuotationDetailsScreenState extends ConsumerState<QuotationDetailsScreen>
     setState(() => _isBusy = true);
     try {
       await ref.read(billingRepositoryProvider).updateQuotationStatus(widget.quotationId, status);
+      final actor = ref.read(authStateProvider).user;
+      if (actor != null) {
+        try {
+          await AuditLogService.log(
+            firestore: ref.read(firestoreProvider),
+            orgId: actor.organizationId,
+            actorUid: actor.uid,
+            actorName: actor.fullName,
+            action: 'QUOTATION_STATUS_UPDATED',
+            entityType: 'QUOTATION',
+            entityId: widget.quotationId,
+            details: {'status': status},
+          );
+        } catch (_) {}
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Quotation marked as $status.')),
@@ -47,6 +64,24 @@ class _QuotationDetailsScreenState extends ConsumerState<QuotationDetailsScreen>
             userId: user?.uid ?? '',
             userName: user?.fullName ?? 'Admin',
           );
+      if (user != null) {
+        try {
+          await AuditLogService.log(
+            firestore: ref.read(firestoreProvider),
+            orgId: user.organizationId,
+            actorUid: user.uid,
+            actorName: user.fullName,
+            action: 'QUOTATION_CONVERTED_TO_INVOICE',
+            entityType: 'QUOTATION',
+            entityId: q.id,
+            details: {
+              'quotationNumber': q.quotationNumber,
+              'customerName': q.customerDetails.customerName,
+              'grandTotal': q.grandTotal,
+            },
+          );
+        } catch (_) {}
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Draft GST Invoice created from quotation!')),

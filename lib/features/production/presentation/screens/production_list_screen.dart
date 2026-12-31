@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:unity/app/router/route_names.dart';
 import 'package:unity/app/theme/admin_theme_extension.dart';
+import 'package:unity/core/firebase/firebase_providers.dart';
 import 'package:unity/core/responsive/unity_date_range_dialog.dart';
 import 'package:unity/core/widgets/loading_widget.dart';
 import 'package:unity/features/admin_dashboard/presentation/widgets/admin_page_header.dart';
@@ -23,6 +24,7 @@ import 'package:unity/features/production/data/models/production_workflows.dart'
 import 'package:unity/features/production/presentation/providers/production_providers.dart';
 import 'package:unity/features/production/presentation/screens/production_details_screen.dart';
 import 'package:unity/features/production/presentation/widgets/bom_document_tracker.dart';
+import 'package:unity/features/reports/data/audit_log_service.dart';
 import 'package:unity/features/production/presentation/widgets/add_modification_dialog.dart';
 import 'package:unity/features/production/presentation/widgets/multi_operator_selector.dart';
 
@@ -811,7 +813,7 @@ class _ProductionListScreenState extends ConsumerState<ProductionListScreen>
                         );
 
                         try {
-                          await ref.read(productionRepositoryProvider).createOrderWithSnapshottedTemplate(
+                          final createdId = await ref.read(productionRepositoryProvider).createOrderWithSnapshottedTemplate(
                                 orgId: orgId,
                                 order: order,
                                 templateSteps: workflowSteps,
@@ -819,6 +821,24 @@ class _ProductionListScreenState extends ConsumerState<ProductionListScreen>
                                 assignedEmployeeName: selectedEmployeeName,
                                 stageAssignmentsBySequence: stageAssignments.isNotEmpty ? stageAssignments : null,
                               );
+                          final actor = ref.read(authStateProvider).user;
+                          if (actor != null) {
+                            try {
+                              await AuditLogService.log(
+                                firestore: ref.read(firestoreProvider),
+                                orgId: orgId,
+                                actorUid: actor.uid,
+                                actorName: actor.fullName,
+                                action: 'WORK_ORDER_CREATED',
+                                entityType: 'PRODUCTION_ORDER',
+                                entityId: createdId,
+                                details: {
+                                  'orderNumber': order.orderNumber,
+                                  'productName': order.productName,
+                                },
+                              );
+                            } catch (_) {}
+                          }
                           if (ctx.mounted) {
                             Navigator.pop(ctx);
                             messenger.showSnackBar(

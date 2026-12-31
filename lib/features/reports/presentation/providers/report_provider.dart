@@ -1,9 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:unity/core/constants/firestore_paths.dart';
 import 'package:unity/core/firebase/firebase_providers.dart';
+import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/employees/presentation/providers/employee_providers.dart';
 import 'package:unity/features/inventory/presentation/providers/inventory_providers.dart';
 import 'package:unity/features/process_queries/presentation/providers/query_providers.dart';
 import 'package:unity/features/production/presentation/providers/production_providers.dart';
+import 'package:unity/features/reports/data/audit_log_service.dart';
 import 'package:unity/features/reports/data/employee_efficiency_calculator.dart';
 import 'package:unity/features/reports/data/product_report_repository.dart';
 
@@ -66,4 +69,18 @@ final employeeEfficiencySummariesProvider =
 final productReportRepositoryProvider = Provider<ProductReportRepository>((ref) {
   final firestore = ref.watch(firestoreProvider);
   return ProductReportRepository(firestore: firestore);
+});
+
+/// Real-time stream of recent append-only admin/activity audit logs.
+final auditLogsStreamProvider = StreamProvider<List<AuditLogEntry>>((ref) {
+  final orgId = ref.watch(authStateProvider).user?.organizationId ?? '';
+  if (orgId.isEmpty) return Stream.value(const []);
+
+  final firestore = ref.watch(firestoreProvider);
+  return firestore
+      .collection(FirestorePaths.auditLogsCollection(orgId))
+      .orderBy('timestamp', descending: true)
+      .limit(200)
+      .snapshots()
+      .map((snap) => snap.docs.map(AuditLogEntry.fromDoc).toList());
 });

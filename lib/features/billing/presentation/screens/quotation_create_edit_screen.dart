@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:unity/app/router/route_names.dart';
+import 'package:unity/core/firebase/firebase_providers.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/products/presentation/providers/product_providers.dart';
+import 'package:unity/features/reports/data/audit_log_service.dart';
 import '../../data/models/company_billing_config_model.dart';
 import '../../data/models/customer_billing_model.dart';
 import '../../data/models/invoice_item_model.dart';
@@ -248,7 +250,8 @@ class _QuotationCreateEditScreenState
       );
 
       final String savedId;
-      if (_existing != null) {
+      final isEdit = _existing != null;
+      if (isEdit) {
         await repo.updateQuotation(model);
         savedId = model.id;
       } else {
@@ -257,6 +260,25 @@ class _QuotationCreateEditScreenState
           userId: user?.uid ?? '',
           userName: user?.fullName ?? 'Admin',
         );
+      }
+
+      if (user != null) {
+        try {
+          await AuditLogService.log(
+            firestore: ref.read(firestoreProvider),
+            orgId: user.organizationId,
+            actorUid: user.uid,
+            actorName: user.fullName,
+            action: isEdit ? 'QUOTATION_UPDATED' : 'QUOTATION_CREATED',
+            entityType: 'QUOTATION',
+            entityId: savedId,
+            details: {
+              'quotationNumber': model.quotationNumber,
+              'customerName': model.customerDetails.customerName,
+              'grandTotal': model.grandTotal,
+            },
+          );
+        } catch (_) {}
       }
 
       if (mounted) {
@@ -269,6 +291,64 @@ class _QuotationCreateEditScreenState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Failed to save quotation: $e'), backgroundColor: Colors.red),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _confirmDelete() async {
+    final q = _existing;
+    if (q == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Quotation?'),
+        content: Text('Permanently delete quotation "${q.quotationNumber}"? This cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isSaving = true);
+    try {
+      await ref.read(billingRepositoryProvider).deleteQuotation(q.id);
+      final actor = ref.read(authStateProvider).user;
+      if (actor != null) {
+        try {
+          await AuditLogService.log(
+            firestore: ref.read(firestoreProvider),
+            orgId: actor.organizationId,
+            actorUid: actor.uid,
+            actorName: actor.fullName,
+            action: 'QUOTATION_DELETED',
+            entityType: 'QUOTATION',
+            entityId: q.id,
+            details: {
+              'quotationNumber': q.quotationNumber,
+              'customerName': q.customerDetails.customerName,
+            },
+          );
+        } catch (_) {}
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Quotation ${q.quotationNumber} deleted.')),
+        );
+        context.goNamed(RouteNames.adminQuotations);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to delete quotation: $e'), backgroundColor: Colors.red),
         );
       }
     } finally {
@@ -302,7 +382,20 @@ class _QuotationCreateEditScreenState
 
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Back to Quotations',
+          icon: const Icon(Icons.arrow_back),
+          onPressed: _isSaving ? null : () => context.goNamed(RouteNames.adminQuotations),
+        ),
         title: Text(_existing != null ? 'Edit Quotation ${_existing!.quotationNumber}' : 'New Quotation'),
+        actions: [
+          if (_existing != null && !_existing!.isConverted)
+            IconButton(
+              tooltip: 'Delete Quotation',
+              icon: const Icon(Icons.delete_outline, color: Colors.red),
+              onPressed: _isSaving ? null : _confirmDelete,
+            ),
+        ],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())

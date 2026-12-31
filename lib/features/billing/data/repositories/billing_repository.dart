@@ -401,6 +401,16 @@ class BillingRepository {
     await docRef.delete();
   }
 
+  Future<void> deleteQuotation(String quotationId) async {
+    final docRef = _firestore.collection(_quotationsPath()).doc(quotationId);
+    final snap = await docRef.get();
+    if (!snap.exists) return;
+    if ((snap.data()?['status'] as String? ?? '').toUpperCase() == 'CONVERTED') {
+      throw Exception('Converted quotations cannot be deleted.');
+    }
+    await docRef.delete();
+  }
+
   /// Converts an approved/sent quotation into a Draft GST Invoice and marks the quotation CONVERTED.
   Future<String> convertQuotationToInvoice(
     QuotationModel quotation, {

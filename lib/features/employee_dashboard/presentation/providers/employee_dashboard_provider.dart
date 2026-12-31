@@ -404,6 +404,43 @@ final filteredEmployeeStagesProvider = Provider<List<OrderProcessModel>>((ref) {
   );
 });
 
+/// Total count of active (non-completed) items assigned to the logged-in user:
+/// assigned stages, assigned sub-processes, floor tasks, and pending BOM documents.
+final assignedTaskCountProvider = Provider<int>((ref) {
+  final user = ref.watch(authStateProvider).user;
+  final currentUid = user?.uid.trim() ?? '';
+  final currentName = user?.fullName.trim().toLowerCase() ?? '';
+  if (currentUid.isEmpty) return 0;
+
+  final tasks = ref.watch(myAssignedTasksProvider);
+  final stages = ref.watch(employeeAssignedProcessesStreamProvider).value ?? [];
+  final bomOrders = ref.watch(assignedBomDocumentOrdersProvider).value ?? [];
+
+  int count = tasks.where((t) => !t.isCompleted).length;
+
+  for (final stage in stages) {
+    if (!stage.isCompleted) count++;
+    for (final sp in stage.subProcesses) {
+      if (sp.isCompleted) continue;
+      if (_isAssignedToCurrentEmployee(
+        sp.assignedEmployeeUid,
+        sp.assignedEmployeeName,
+        currentUid,
+        currentName,
+      )) {
+        count++;
+      }
+    }
+  }
+
+  for (final order in bomOrders) {
+    final docs = order.bomDocuments.visibleDocuments(isAdmin: false, uid: currentUid);
+    count += docs.where((d) => order.bomDocuments.answer(d) != true).length;
+  }
+
+  return count;
+});
+
 /// Filtered list of active (non-completed) tasks assigned to the employee.
 /// Completed operations are stored exclusively in [employeeHistoryItemsProvider].
 final filteredEmployeeTasksProvider = Provider<List<ProcessTask>>((ref) {

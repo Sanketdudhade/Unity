@@ -445,20 +445,35 @@ class JobworkPoExcelService {
         writeStringCell('C', it.description);
         writeStringCell('D', it.thk);
         if (area) {
-          writeNumCell('E', double.parse(it.width), style: 3);
-          writeNumCell('F', double.parse(it.length), style: 3);
+          final width = double.tryParse(it.width.trim());
+          final length = double.tryParse(it.length.trim());
+          if (width != null && width.isFinite) {
+            writeNumCell('E', width, style: 3);
+          } else {
+            writeStringCell('E', it.width, style: 3);
+          }
+          if (length != null && length.isFinite) {
+            writeNumCell('F', length, style: 3);
+          } else {
+            writeStringCell('F', it.length, style: 3);
+          }
           writeStringCell('G', MgRate.normalize(it.grade), style: 3);
           writeNumCell('H', it.nos, style: 3);
+          final hasDims = width != null && length != null && width > 0 && length > 0;
           final end = po.mgRates.length + 1;
           final grades = 'Rates!\$A\$2:\$A\$$end';
           final grade = 'SUBSTITUTE(UPPER(TRIM(G$r))," ","")';
           for (final op in [('I','B',it.milling), ('J','C',it.grinding)]) {
+            if (!hasDims && it.rateOverridden) {
+              writeNumCell(op.$1, op.$3, style: 1);
+              continue;
+            }
             final column = op.$2;
             final factors = 'Rates!\$$column\$2:\$$column\$$end';
-            // Require a single exact match. Unknown grades must not silently charge zero.
-            final factor = 'SUMPRODUCT(--($grades=$grade),$factors)';
-            final valid = 'AND(ISNUMBER(E$r),ISNUMBER(F$r),E$r>0,F$r>0,'
-                'SUMPRODUCT(--($grades=$grade),--ISNUMBER($factors))=1,$factor>=0)';
+            // Use a single exact match when configured; otherwise non-MS grades default to 0.004.
+            final matched = 'SUMPRODUCT(--($grades=$grade),--ISNUMBER($factors))=1';
+            final factor = 'IF($matched,SUMPRODUCT(--($grades=$grade),$factors),${MgRate.otherDefault})';
+            final valid = 'AND(ISNUMBER(E$r),ISNUMBER(F$r),E$r>0,F$r>0,$grade<>"",IF($matched,$factor>=0,$grade<>"MS"))';
             writeNumCell(op.$1, op.$3, style: 1, formula: 'IF($valid,E$r*F$r*$factor,NA())');
           }
           // A formula on an overridden row would erase its price on Excel recalculation.

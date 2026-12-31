@@ -12,6 +12,7 @@ import 'package:unity/features/production/data/models/jobwork_vendor.dart';
 import 'package:unity/features/production/data/models/process_update_model.dart';
 import 'package:unity/features/production/data/models/production_order_model.dart';
 import 'package:unity/features/production/data/models/production_workflows.dart';
+import 'package:unity/features/reports/data/audit_log_service.dart';
 
 /// Repository managing production work orders, batches, and snapshotted process stages.
 class ProductionRepository {
@@ -1176,6 +1177,21 @@ class ProductionRepository {
           'updatedAt': FieldValue.serverTimestamp(),
         });
       });
+
+      await AuditLogService.log(
+        firestore: firestore,
+        orgId: orgId,
+        actorUid: adminUid,
+        actorName: adminName,
+        action: 'STAGE_APPROVED',
+        entityType: 'PROCESS_STAGE',
+        entityId: '$orderId/$processId',
+        details: {
+          'orderId': orderId,
+          'stageName': target.name,
+          if ((approvalNotes ?? '').trim().isNotEmpty) 'notes': approvalNotes!.trim(),
+        },
+      );
     } on FirebaseException catch (e) {
       throw DatabaseException('Failed to approve stage: ${e.message}', code: e.code);
     }
@@ -1220,6 +1236,20 @@ class ProductionRepository {
       batch.update(orderRef, {'updatedAt': FieldValue.serverTimestamp()});
 
       await batch.commit();
+
+      await AuditLogService.log(
+        firestore: firestore,
+        orgId: orgId,
+        actorUid: adminUid,
+        actorName: adminName,
+        action: 'STAGE_REJECTED_FOR_REWORK',
+        entityType: 'PROCESS_STAGE',
+        entityId: '$orderId/$processId',
+        details: {
+          'orderId': orderId,
+          'reason': reworkReason.trim(),
+        },
+      );
     } on FirebaseException catch (e) {
       throw DatabaseException('Failed to reject stage for rework: ${e.message}', code: e.code);
     }

@@ -109,4 +109,12 @@ class CustomerBillingModel {
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CustomerBillingModel && id.isNotEmpty && id == other.id);
+
+  @override
+  int get hashCode => id.isNotEmpty ? id.hashCode : super.hashCode;
 }

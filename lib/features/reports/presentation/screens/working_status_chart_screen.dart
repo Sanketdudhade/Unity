@@ -237,9 +237,6 @@ class _WorkingStatusChartScreenState extends ConsumerState<WorkingStatusChartScr
         ],
         bottom: TabBar(
           controller: _tabController,
-          indicatorColor: theme.colorScheme.primary,
-          labelColor: theme.colorScheme.primary,
-          unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
           isScrollable: false,
           tabs: [
             Tab(text: isWide ? 'Status Chart (${filtered.rows.length})' : 'Chart (${filtered.rows.length})'),

@@ -257,5 +257,18 @@ void main() {
       expect(bytes.length, greaterThan(500));
       expect(String.fromCharCodes(bytes.take(4)), '%PDF');
     });
+
+    test('CustomerBillingModel equality uses non-empty id', () {
+      const a1 = CustomerBillingModel(id: 'cust-1', customerName: 'Acme');
+      const a2 = CustomerBillingModel(id: 'cust-1', customerName: 'Acme Updated');
+      const b = CustomerBillingModel(id: 'cust-2', customerName: 'Acme');
+      final empty1 = CustomerBillingModel(id: '', customerName: 'Draft');
+      final empty2 = CustomerBillingModel(id: '', customerName: 'Draft');
+
+      expect(a1, equals(a2));
+      expect(a1.hashCode, equals(a2.hashCode));
+      expect(a1, isNot(equals(b)));
+      expect(empty1, isNot(equals(empty2)));
+    });
   });
 }

@@ -3,6 +3,8 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:unity/app/theme/admin_theme_extension.dart';
+import 'package:unity/core/firebase/firebase_providers.dart';
+import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/bom/data/models/product_bom_model.dart';
 import 'package:unity/features/bom/presentation/providers/bom_providers.dart';
 import 'package:unity/features/employees/presentation/providers/employee_providers.dart';
@@ -11,6 +13,7 @@ import 'package:unity/features/products/presentation/providers/product_providers
 import 'package:unity/features/production/data/models/production_order_model.dart';
 import 'package:unity/features/production/data/models/production_workflows.dart';
 import 'package:unity/features/production/presentation/providers/production_providers.dart';
+import 'package:unity/features/reports/data/audit_log_service.dart';
 
 /// Opens a dialog to launch a new Modification batch cloned from a completed [parentOrder],
 /// keeping the same process type and parent details with `- Mod N` naming.
@@ -446,6 +449,24 @@ class _AddModificationDialogState
             assignedEmployeeUid: _selectedEmployeeUid,
             assignedEmployeeName: _selectedEmployeeName,
           );
+      final actor = ref.read(authStateProvider).user;
+      if (actor != null) {
+        try {
+          await AuditLogService.log(
+            firestore: ref.read(firestoreProvider),
+            orgId: widget.orgId,
+            actorUid: actor.uid,
+            actorName: actor.fullName,
+            action: 'WORK_ORDER_CREATED',
+            entityType: 'PRODUCTION_ORDER',
+            entityId: createdId,
+            details: {
+              'orderNumber': newOrder.orderNumber,
+              'productName': newOrder.productName,
+            },
+          );
+        } catch (_) {}
+      }
       if (mounted) {
         messenger.showSnackBar(
           SnackBar(

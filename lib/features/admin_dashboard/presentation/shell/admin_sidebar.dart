@@ -5,6 +5,7 @@ import 'package:unity/app/router/route_names.dart';
 import 'package:unity/app/theme/admin_theme_extension.dart';
 import 'package:unity/app/theme/theme_mode_provider.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
+import 'package:unity/features/employee_dashboard/presentation/providers/employee_dashboard_provider.dart';
 import 'package:unity/features/inventory/presentation/providers/inventory_providers.dart';
 import 'admin_nav_destination.dart';
 
@@ -28,6 +29,7 @@ class AdminSidebar extends ConsumerWidget {
     final tokens = context.adminTokens;
     final user = ref.watch(authStateProvider).user;
     final lowStockCount = ref.watch(lowStockCountProvider);
+    final myTasksCount = ref.watch(assignedTaskCountProvider);
     final themeMode = ref.watch(themeModeProvider);
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -100,9 +102,13 @@ class AdminSidebar extends ConsumerWidget {
                             .where((d) => d.group == groups[g])
                             .map((dest) {
                           final isSelected = currentPath.startsWith(dest.route);
-                          final badge = (dest.hasBadge && lowStockCount > 0)
-                              ? lowStockCount
-                              : null;
+                          final badge = switch (dest.route) {
+                            RouteNames.adminInventory when lowStockCount > 0 =>
+                              lowStockCount,
+                            RouteNames.adminMyTasks when myTasksCount > 0 =>
+                              myTasksCount,
+                            _ => null,
+                          };
 
                           return _NavItemTile(
                             destination: dest,
@@ -698,7 +704,7 @@ class _NavItemTile extends StatelessWidget {
     if (isCollapsed) {
       return Tooltip(
         message: badgeCount != null && badgeCount! > 0
-            ? '${destination.title} ($badgeCount alerts)'
+            ? '${destination.title} ($badgeCount)'
             : destination.title,
         waitDuration: const Duration(milliseconds: 250),
         child: tile,

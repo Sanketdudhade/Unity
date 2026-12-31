@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:unity/app/theme/app_colors.dart';
 import 'package:unity/app/theme/app_text_styles.dart';
+import 'package:unity/core/firebase/firebase_providers.dart';
 import 'package:unity/core/utils/date_utils.dart';
 import 'package:unity/core/widgets/loading_widget.dart';
 import 'package:unity/core/widgets/responsive_layout.dart';
@@ -23,6 +24,7 @@ import 'package:unity/features/production/presentation/widgets/stage_sub_process
 import 'package:unity/features/production/presentation/widgets/jobwork_po_dialog.dart';
 import 'package:unity/features/bom/presentation/providers/bom_providers.dart';
 import 'package:unity/features/bom/presentation/widgets/bom_import_dialog.dart';
+import 'package:unity/features/reports/data/audit_log_service.dart';
 import 'package:unity/features/bom/presentation/widgets/product_bom_viewer_sheet.dart';
 import 'package:unity/features/bom/presentation/widgets/stage_bom_inventory_dialog.dart';
 import 'package:unity/features/products/data/models/product_model.dart';
@@ -1163,6 +1165,24 @@ class _ProductionDetailsScreenState extends ConsumerState<ProductionDetailsScree
                   if (confirm != true || !context.mounted) return;
                   try {
                     await ref.read(productionRepositoryProvider).deleteOrder(orgId, widget.order.id);
+                    final actor = ref.read(authStateProvider).user;
+                    if (actor != null) {
+                      try {
+                        await AuditLogService.log(
+                          firestore: ref.read(firestoreProvider),
+                          orgId: orgId,
+                          actorUid: actor.uid,
+                          actorName: actor.fullName,
+                          action: 'WORK_ORDER_DELETED',
+                          entityType: 'PRODUCTION_ORDER',
+                          entityId: widget.order.id,
+                          details: {
+                            'orderNumber': widget.order.orderNumber,
+                            'productName': widget.order.productName,
+                          },
+                        );
+                      } catch (_) {}
+                    }
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(content: Text('Deleted work order "${widget.order.orderNumber}".')),

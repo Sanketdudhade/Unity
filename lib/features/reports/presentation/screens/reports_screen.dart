@@ -13,6 +13,7 @@ import 'package:unity/features/inventory/presentation/providers/inventory_provid
 import 'package:unity/features/process_queries/presentation/providers/query_providers.dart';
 import 'package:unity/features/production/presentation/providers/production_providers.dart';
 import 'package:unity/features/tasks/presentation/providers/task_providers.dart';
+import 'package:unity/features/reports/presentation/screens/admin_activity_log_screen.dart';
 import 'package:unity/features/reports/presentation/screens/employee_report_screen.dart';
 import 'package:unity/features/reports/presentation/screens/inventory_report_screen.dart';
 import 'package:unity/features/reports/presentation/screens/product_report_screen.dart';
@@ -246,6 +247,19 @@ class ReportsScreen extends ConsumerWidget {
                               );
                             },
                           ),
+                          _QuickReportExportTile(
+                            title: 'Admin Logs & Work',
+                            subtitle: 'Actions, Approvals, POs & Exports',
+                            icon: Icons.admin_panel_settings_rounded,
+                            color: theme.colorScheme.primary,
+                            isHorizontal: isMobile,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const AdminActivityLogScreen()),
+                              );
+                            },
+                          ),
                         ];
 
                         if (isMobile) {
@@ -260,7 +274,7 @@ class ReportsScreen extends ConsumerWidget {
                         }
 
                         final cols = constraints.maxWidth >= 1120
-                            ? 5
+                            ? 3
                             : (constraints.maxWidth >= 720 ? 3 : 2);
                         const spacing = 12.0;
                         final itemWidth = (constraints.maxWidth - (spacing * (cols - 1))) / cols;

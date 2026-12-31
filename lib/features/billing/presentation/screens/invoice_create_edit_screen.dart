@@ -4,8 +4,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:unity/app/router/route_names.dart';
+import 'package:unity/core/firebase/firebase_providers.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
 import 'package:unity/features/products/presentation/providers/product_providers.dart';
+import 'package:unity/features/reports/data/audit_log_service.dart';
 import '../../data/models/company_billing_config_model.dart';
 import '../../data/models/customer_billing_model.dart';
 import '../../data/models/invoice_item_model.dart';
@@ -337,11 +339,32 @@ class _InvoiceCreateEditScreenState extends ConsumerState<InvoiceCreateEditScree
       );
 
       String invoiceId;
-      if (_existingDraft != null && _existingDraft!.invoiceStatus == InvoiceRecordStatus.draft) {
+      final isDraftUpdate = _existingDraft != null && _existingDraft!.invoiceStatus == InvoiceRecordStatus.draft;
+      if (isDraftUpdate) {
         invoiceId = _existingDraft!.id;
         await repo.updateDraftInvoice(invoiceRecord, userId: userId);
       } else {
         invoiceId = await repo.createInvoice(invoiceRecord, userId: userId);
+      }
+
+      final actor = ref.read(authStateProvider).user;
+      if (actor != null) {
+        try {
+          await AuditLogService.log(
+            firestore: ref.read(firestoreProvider),
+            orgId: actor.organizationId,
+            actorUid: actor.uid,
+            actorName: actor.fullName,
+            action: isDraftUpdate ? 'INVOICE_DRAFT_UPDATED' : 'INVOICE_CREATED',
+            entityType: 'INVOICE',
+            entityId: invoiceId,
+            details: {
+              'invoiceNumber': invoiceRecord.invoiceNumber,
+              'customerName': invoiceRecord.customerDetails.customerName,
+              'grandTotal': invoiceRecord.grandTotal,
+            },
+          );
+        } catch (_) {}
       }
 
       if (mounted) {

@@ -143,6 +143,11 @@ class _JobworkVendorEditorState extends State<JobworkVendorEditor> {
                 ),
                 const SizedBox(height: 16),
                 const Text('M/G rates in Rs. per mm²', style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                Text(
+                  'Other grades default to ${MgRate.otherDefault} / ${MgRate.otherDefault} per mm². Add a grade only to override it.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
                 const SizedBox(height: 10),
                 LayoutBuilder(
                   builder: (context, constraints) {

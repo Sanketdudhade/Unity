@@ -357,6 +357,7 @@ void main() {
         key: const ValueKey('prod_rep'),
         overrides: [
           productionOrdersStreamProvider.overrideWith((ref) => Stream.value([order])),
+          allOrganizationProcessesStreamProvider.overrideWith((ref) => Stream.value([stage])),
         ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,

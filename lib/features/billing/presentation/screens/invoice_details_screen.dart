@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:unity/app/router/route_names.dart';
+import 'package:unity/core/firebase/firebase_providers.dart';
 import 'package:unity/core/responsive/responsive_breakpoints.dart';
 import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
+import 'package:unity/features/reports/data/audit_log_service.dart';
 import '../../data/models/invoice_model.dart';
 import '../../data/services/indian_currency_formatter.dart';
 import '../../data/services/invoice_excel_service.dart';
@@ -110,6 +112,25 @@ class _InvoiceDetailsScreenState extends ConsumerState<InvoiceDetailsScreen> {
           reason: reasonCtrl.text.trim(),
           userId: userId,
         );
+        final actor = ref.read(authStateProvider).user;
+        if (actor != null) {
+          try {
+            await AuditLogService.log(
+              firestore: ref.read(firestoreProvider),
+              orgId: actor.organizationId,
+              actorUid: actor.uid,
+              actorName: actor.fullName,
+              action: 'INVOICE_CANCELLED',
+              entityType: 'INVOICE',
+              entityId: invoice.id,
+              details: {
+                'invoiceNumber': invoice.invoiceNumber,
+                'customerName': invoice.customerDetails.customerName,
+                'reason': reasonCtrl.text.trim(),
+              },
+            );
+          } catch (_) {}
+        }
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Invoice marked as cancelled.')),

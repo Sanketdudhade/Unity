@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:unity/app/router/route_names.dart';
 import 'package:unity/app/theme/admin_theme_extension.dart';
+import 'package:unity/core/firebase/firebase_providers.dart';
 import 'package:unity/core/widgets/loading_widget.dart';
 import 'package:unity/features/admin_dashboard/presentation/widgets/admin_page_header.dart';
 import 'package:unity/features/admin_dashboard/presentation/widgets/empty_state.dart';
@@ -13,6 +14,7 @@ import 'package:unity/features/bom/presentation/widgets/product_bom_viewer_sheet
 import 'package:unity/features/products/data/models/product_model.dart';
 import 'package:unity/features/products/presentation/providers/product_providers.dart';
 import 'package:unity/features/products/presentation/widgets/customer_reference_field.dart';
+import 'package:unity/features/reports/data/audit_log_service.dart';
 import 'package:unity/features/reports/presentation/screens/product_report_screen.dart';
 
 class ProductListScreen extends ConsumerStatefulWidget {
@@ -211,6 +213,21 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                       try {
                         if (existing == null) {
                           await ref.read(productRepositoryProvider).createProduct(orgId, prod);
+                          final actor = ref.read(authStateProvider).user;
+                          if (actor != null) {
+                            try {
+                              await AuditLogService.log(
+                                firestore: ref.read(firestoreProvider),
+                                orgId: orgId,
+                                actorUid: actor.uid,
+                                actorName: actor.fullName,
+                                action: 'PRODUCT_CREATED',
+                                entityType: 'PRODUCT',
+                                entityId: prod.id,
+                                details: {'partCode': prod.partCode, 'productName': prod.name},
+                              );
+                            } catch (_) {}
+                          }
                         } else {
                           await ref.read(productRepositoryProvider).updateProduct(orgId, prod);
                         }
@@ -756,6 +773,25 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                                           final deletedOrders = await ref
                                               .read(productRepositoryProvider)
                                               .deleteProduct(orgId, prod);
+                                          final actor = ref.read(authStateProvider).user;
+                                          if (actor != null) {
+                                            try {
+                                              await AuditLogService.log(
+                                                firestore: ref.read(firestoreProvider),
+                                                orgId: orgId,
+                                                actorUid: actor.uid,
+                                                actorName: actor.fullName,
+                                                action: 'PRODUCT_DELETED',
+                                                entityType: 'PRODUCT',
+                                                entityId: prod.id,
+                                                details: {
+                                                  'partCode': prod.partCode,
+                                                  'productName': prod.name,
+                                                  if (deletedOrders > 0) 'deletedOrders': deletedOrders,
+                                                },
+                                              );
+                                            } catch (_) {}
+                                          }
                                           if (context.mounted) {
                                             ScaffoldMessenger.of(context).showSnackBar(
                                               SnackBar(

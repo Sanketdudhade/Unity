@@ -5,7 +5,8 @@ class MgRate {
   const MgRate(this.grade, this.milling, this.grinding);
 
   // Rupees per square mm, per operation, from PO 345/2026-27.
-  static const defaults = [MgRate('MS', .003, .003), MgRate('D2IMP', .004, .004)];
+  static const otherDefault = .004;
+  static const defaults = [MgRate('MS', .003, .003)];
 
   static String normalize(String grade) => grade.trim().toUpperCase().replaceAll(' ', '');
 

@@ -14,6 +14,8 @@ import 'package:unity/features/production/data/services/jobwork_po_pdf_service.d
 import 'package:unity/features/production/presentation/providers/production_providers.dart';
 import 'package:unity/features/products/data/models/product_model.dart';
 import 'package:unity/features/products/presentation/providers/product_providers.dart';
+import 'package:unity/core/firebase/firebase_providers.dart';
+import 'package:unity/features/reports/data/audit_log_service.dart';
 import '../../data/models/jobwork_vendor.dart';
 import '../../data/services/mg_pricing.dart';
 import 'jobwork_vendor_editor.dart';
@@ -68,6 +70,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
       isVmc ? 'VMC' : (isWireCut ? 'W/C' : (isMaterialOrder ? 'Material' : 'M/G'));
 
   // Header controllers
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   final _addressForm = GlobalKey<FormState>();
   String _companyAddress = '';
   bool _profileUnavailable = false;
@@ -124,11 +127,25 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
     if (mounted && vendor != null) setState(() => _useVendor(vendor));
   }
 
+  void _showNotice(String message, {bool isError = false}) {
+    final messenger = _messengerKey.currentState;
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: isError ? Colors.red.shade700 : null,
+        ),
+      );
+  }
+
   Future<void> _pinVendor(String orgId, String id) async {
     try {
       await ref.read(productionRepositoryProvider).setPreferredVendor(orgId, _poType, id);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not change default: $e')));
+      if (mounted) _showNotice('Could not change default: $e', isError: true);
     }
   }
 
@@ -176,7 +193,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
         ],
       ]),
       if (_area)
-        Text('Milling / grinding per mm²: ${_rates.map((r) => "${r.grade}  ${r.milling} / ${r.grinding}").join("    •    ")}',
+        Text('Milling / grinding per mm²: ${_rates.map((r) => "${r.grade}  ${r.milling} / ${r.grinding}").join("    •    ")}    •    Other  ${MgRate.otherDefault} / ${MgRate.otherDefault}',
           style: Theme.of(context).textTheme.bodySmall),
     ]);
   }
@@ -332,14 +349,12 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
 
   Future<void> _showAddBomComponentsPicker(ProductModel product) async {
     final boms = await ref.read(productBomsStreamProvider(product.id).future).onError((error, _) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not load BOM: $error')));
+      if (mounted) _showNotice('Could not load BOM: $error', isError: true);
       return [];
     });
     if (!mounted) return;
     if (boms.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No BOM imported for this product yet. Import BOM first.')),
-      );
+      _showNotice('No BOM imported for this product yet. Import BOM first.', isError: true);
       return;
     }
 
@@ -347,9 +362,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
     final components = activeBom.mainComponents;
 
     if (components.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Active BOM has no component items.')),
-      );
+      _showNotice('Active BOM has no component items.', isError: true);
       return;
     }
 
@@ -541,6 +554,36 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
     });
   }
 
+  Future<void> _logPoAudit(
+    String orgId,
+    String action,
+    JobworkPoModel po, {
+    bool includeTotal = false,
+  }) async {
+    final actor = ref.read(authStateProvider).user;
+    if (actor == null) return;
+    try {
+      await AuditLogService.log(
+        firestore: ref.read(firestoreProvider),
+        orgId: orgId,
+        actorUid: actor.uid,
+        actorName: actor.fullName,
+        action: action,
+        entityType: 'JOBWORK_PO',
+        entityId: po.id,
+        details: {
+          'poNumber': po.poNumber,
+          'poType': po.poType,
+          'orderNumber': po.orderNumber,
+          'vendorName': po.vendorName,
+          if (includeTotal) 'grandTotal': po.grandTotal,
+        },
+      );
+    } catch (_) {
+      // Never block PO workflows if audit logging or Firebase is unavailable.
+    }
+  }
+
   Future<void> _handleSavePo(String orgId) async {
     if (_addressForm.currentState?.validate() != true) {
       final field = _addressForm.currentContext;
@@ -549,25 +592,24 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
     }
     final poNum = _poNumberCtrl.text.trim();
     if (poNum.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter PO Number.')));
+      _showNotice('Please enter PO Number.', isError: true);
       return;
     }
     if (_vendorNameCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter Vendor Name.')));
+      _showNotice('Please enter Vendor Name.', isError: true);
       return;
     }
     if (_items.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please add at least one component to PO.')));
+      _showNotice('Please add at least one component to PO.', isError: true);
       return;
     }
     final error = _pricingError;
     if (error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      _showNotice(error, isError: true);
       return;
     }
 
     setState(() => _isSaving = true);
-    final messenger = ScaffoldMessenger.of(context);
 
     try {
       _recalcItems();
@@ -611,6 +653,13 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
 
       await ref.read(productionRepositoryProvider).saveJobworkPo(orgId, po);
       if (!mounted) return;
+      await _logPoAudit(
+        orgId,
+        _editingPo == null ? 'JOBWORK_PO_CREATED' : 'JOBWORK_PO_UPDATED',
+        po,
+        includeTotal: true,
+      );
+      if (!mounted) return;
       ref.invalidate(jobworkPosStreamProvider(widget.order.id));
 
       setState(() {
@@ -619,15 +668,11 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
         _editingPo = null;
       });
 
-      messenger.showSnackBar(
-        SnackBar(content: Text('$_stageShortLabel Jobwork PO "$poNum" saved successfully!')),
-      );
+      _showNotice('$_stageShortLabel Jobwork PO "$poNum" saved successfully!');
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSaving = false);
-      messenger.showSnackBar(
-        SnackBar(content: Text('Failed to save PO: $e'), backgroundColor: Colors.red),
-      );
+      _showNotice('Failed to save PO: $e', isError: true);
     }
   }
 
@@ -643,10 +688,10 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
       ),
     );
     if (!mounted || saved != true) return;
+    await _logPoAudit(orgId, 'JOBWORK_PO_ADDRESS_UPDATED', po);
+    if (!mounted) return;
     ref.invalidate(jobworkPosStreamProvider(widget.order.id));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Company address updated for PO ${po.poNumber}.')),
-    );
+    _showNotice('Company address updated for PO ${po.poNumber}.');
   }
 
   Future<void> _handleDownloadPdf(JobworkPoModel po) async {
@@ -667,15 +712,11 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
       );
 
       if (saved != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Saved $fileName successfully!')),
-        );
+        _showNotice('Saved $fileName successfully!');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to download PDF: $e'), backgroundColor: Colors.red),
-        );
+        _showNotice('Failed to download PDF: $e', isError: true);
       }
     }
   }
@@ -860,15 +901,11 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
       );
 
       if (saved != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Saved $fileName successfully!')),
-        );
+        _showNotice('Saved $fileName successfully!');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to export Excel: $e'), backgroundColor: Colors.red),
-        );
+        _showNotice('Failed to export Excel: $e', isError: true);
       }
     }
   }
@@ -923,7 +960,11 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                 ? 'Material Purchase Order (Raw Material)'
                 : 'M/G Jobwork Purchase Order (Milling & Grinding)'));
 
-    return Dialog(
+    return ScaffoldMessenger(
+      key: _messengerKey,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Dialog(
       insetPadding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 32, vertical: isMobile ? 16 : 24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       backgroundColor: theme.colorScheme.surface,
@@ -1039,6 +1080,8 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
           ],
         ),
       ),
+    ),
+    ),
     );
   }
 
@@ -1215,6 +1258,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                   );
                   if (confirm == true) {
                     await ref.read(productionRepositoryProvider).deleteJobworkPo(orgId, po.id);
+                    await _logPoAudit(orgId, 'JOBWORK_PO_DELETED', po);
                     ref.invalidate(jobworkPosStreamProvider(widget.order.id));
                   }
                 },
@@ -1789,8 +1833,10 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
         const DataColumn(label: Text('LENGTH', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
         const DataColumn(label: Text('GRADE', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
         const DataColumn(label: Text('NOS', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-        const DataColumn(label: Text('MILLING', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-        const DataColumn(label: Text('GRINDING', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        if (!isMaterialOrder) ...const [
+          DataColumn(label: Text('MILLING', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+          DataColumn(label: Text('GRINDING', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+        ],
         if (isMaterialOrder)
           const DataColumn(label: Text('WEIGHT(kg)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
         DataColumn(label: Text(isMaterialOrder ? 'Rate(Rs/kg)' : 'RATE (Rs)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
@@ -1893,36 +1939,38 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
                 ),
               ),
             ] else ...[
-            DataCell(
-              SizedBox(
-                width: 64,
-                child: TextFormField(
-                  initialValue: it.milling > 0 ? it.milling.toStringAsFixed(1) : '',
-                  keyboardType: TextInputType.number,
-                  decoration: _cellInputDecoration,
-                  style: const TextStyle(fontSize: 12.5),
-                  onChanged: (val) {
-                    final m = double.tryParse(val) ?? 0.0;
-                    _items[idx] = _items[idx].copyWith(milling: m);
-                  },
+            if (!isMaterialOrder) ...[
+              DataCell(
+                SizedBox(
+                  width: 64,
+                  child: TextFormField(
+                    initialValue: it.milling > 0 ? it.milling.toStringAsFixed(1) : '',
+                    keyboardType: TextInputType.number,
+                    decoration: _cellInputDecoration,
+                    style: const TextStyle(fontSize: 12.5),
+                    onChanged: (val) {
+                      final m = double.tryParse(val) ?? 0.0;
+                      _items[idx] = _items[idx].copyWith(milling: m);
+                    },
+                  ),
                 ),
               ),
-            ),
-            DataCell(
-              SizedBox(
-                width: 64,
-                child: TextFormField(
-                  initialValue: it.grinding > 0 ? it.grinding.toStringAsFixed(1) : '',
-                  keyboardType: TextInputType.number,
-                  decoration: _cellInputDecoration,
-                  style: const TextStyle(fontSize: 12.5),
-                  onChanged: (val) {
-                    final g = double.tryParse(val) ?? 0.0;
-                    _items[idx] = _items[idx].copyWith(grinding: g);
-                  },
+              DataCell(
+                SizedBox(
+                  width: 64,
+                  child: TextFormField(
+                    initialValue: it.grinding > 0 ? it.grinding.toStringAsFixed(1) : '',
+                    keyboardType: TextInputType.number,
+                    decoration: _cellInputDecoration,
+                    style: const TextStyle(fontSize: 12.5),
+                    onChanged: (val) {
+                      final g = double.tryParse(val) ?? 0.0;
+                      _items[idx] = _items[idx].copyWith(grinding: g);
+                    },
+                  ),
                 ),
               ),
-            ),
+            ],
             if (isMaterialOrder)
               DataCell(
                 Text(

@@ -2,6 +2,9 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:unity/core/firebase/firebase_providers.dart';
+import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
+import 'package:unity/features/reports/data/audit_log_service.dart';
 import '../../data/models/invoice_model.dart';
 import '../../data/models/invoice_payment_model.dart';
 import '../../data/services/indian_currency_formatter.dart';
@@ -101,6 +104,25 @@ class _RecordPaymentDialogState extends ConsumerState<RecordPaymentDialog> {
         payment: payment,
         userId: widget.userId,
       );
+      final actor = ref.read(authStateProvider).user;
+      if (actor != null) {
+        try {
+          await AuditLogService.log(
+            firestore: ref.read(firestoreProvider),
+            orgId: actor.organizationId,
+            actorUid: actor.uid,
+            actorName: actor.fullName,
+            action: 'INVOICE_PAYMENT_RECORDED',
+            entityType: 'INVOICE',
+            entityId: widget.invoice.id,
+            details: {
+              'invoiceNumber': widget.invoice.invoiceNumber,
+              'customerName': widget.invoice.customerDetails.customerName,
+              'amount': amount,
+            },
+          );
+        } catch (_) {}
+      }
 
       if (mounted) {
         Navigator.of(context).pop();

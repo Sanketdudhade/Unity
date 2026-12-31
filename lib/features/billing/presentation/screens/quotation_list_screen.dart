@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:unity/app/router/route_names.dart';
+import 'package:unity/core/firebase/firebase_providers.dart';
 import 'package:unity/core/widgets/loading_widget.dart';
+import 'package:unity/features/auth/presentation/providers/auth_provider.dart';
+import 'package:unity/features/reports/data/audit_log_service.dart';
 import '../../data/models/quotation_model.dart';
 import '../../data/services/indian_currency_formatter.dart';
 import '../../data/services/quotation_pdf_service.dart';
@@ -406,6 +409,24 @@ class _QuotationListScreenState extends ConsumerState<QuotationListScreen> {
     );
     if (confirmed == true) {
       await ref.read(billingRepositoryProvider).deleteDraftQuotation(q.id);
+      final actor = ref.read(authStateProvider).user;
+      if (actor != null) {
+        try {
+          await AuditLogService.log(
+            firestore: ref.read(firestoreProvider),
+            orgId: actor.organizationId,
+            actorUid: actor.uid,
+            actorName: actor.fullName,
+            action: 'QUOTATION_DELETED',
+            entityType: 'QUOTATION',
+            entityId: q.id,
+            details: {
+              'quotationNumber': q.quotationNumber,
+              'customerName': q.customerDetails.customerName,
+            },
+          );
+        } catch (_) {}
+      }
     }
   }
 }

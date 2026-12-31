@@ -79,8 +79,9 @@ void main() {
     expect(stored.rateOverridden, isTrue);
     expect(JobworkPoItemModel.fromMap(items.first.toMap()).rateOverridden, isFalse);
     final incomplete = pricing.calculate(stored.copyWith(width: ''));
-    expect(incomplete.total, 0);
+    expect(incomplete.total, 401);
     expect(incomplete.rate, 100.25);
+    expect(pricing.error(incomplete), isNull);
     final valid = pricing.calculate(incomplete.copyWith(width: '80', nos: 2, grade: 'D2IMP'));
     expect(valid.total, 200.50);
     expect(pricing.calculate(valid.copyWith(rateOverridden: false)).total, 153.60);
@@ -120,7 +121,6 @@ void main() {
   test('grade, dimensions and quantity are mandatory, and invalid edits clear prices', () {
     final item = items.first;
     for (final input in [
-      item.copyWith(grade: 'D2'),
       item.copyWith(grade: ''),
       item.copyWith(width: 'NaN'),
       item.copyWith(length: 'Infinity'),
@@ -131,6 +131,7 @@ void main() {
       expect(pricing.error(input), isNotNull);
       expect(pricing.calculate(input).total, 0);
     }
+    expect(pricing.calculate(item.copyWith(grade: 'D2', nos: 1)).total, 57.60);
     expect(pricing.calculate(item.copyWith(grade: ' d2 imp ', nos: 1)).total, 57.60);
     expect(pricing.calculate(item.copyWith(width: '10.5', length: '10', nos: 3)).total, 1.89);
     expect(pricing.calculate(item.copyWith(thk: '1000')).total, item.total);
@@ -198,8 +199,8 @@ void main() {
       String formula(String ref) => cells[ref]!.getElement('f')!.innerText;
       double value(String ref) => double.parse(cells[ref]!.getElement('v')!.innerText);
       expect(value('E$first'), 60);
-      expect(formula('I$first'), contains(r'Rates!$B$2:$B$3'));
-      expect(formula('J$first'), contains(r'Rates!$C$2:$C$3'));
+      expect(formula('I$first'), contains(r'Rates!$B$2:$B$2'));
+      expect(formula('J$first'), contains(r'Rates!$C$2:$C$2'));
       expect(formula('K$first'), 'I$first+J$first');
       expect(formula('L$first'), contains('ROUND(K$first*H$first,2)'));
       expect(formula('H$sub'), 'SUM(H$first:H${first + 9})');
@@ -212,7 +213,7 @@ void main() {
       expect(value('L${sub + 2}'), 272.40);
       expect(value('L${sub + 3}'), 3571.52);
       expect(formula('L${sub + 3}'), 'ROUND(SUM(L$sub:L${sub + 2}),2)');
-      expect(files['xl/worksheets/sheet2.xml']!.toString(), contains('0.004'));
+      expect(formula('I$first'), contains('0.004'));
       expect(files['xl/sharedStrings.xml']!.innerText, contains('THICKNESS'));
     }
     expect(await JobworkPoPdfService.generatePdf(po), isNotEmpty);
