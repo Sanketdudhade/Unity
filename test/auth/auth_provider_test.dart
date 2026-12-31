@@ -284,5 +284,44 @@ void main() {
         verifyNever(() => mockRepository.signOut());
       },
     );
+
+    test('sets distinct error codes for wrong email, wrong password, and clears error', () async {
+      when(
+        () => mockRepository.signInWithEmailAndPassword(
+          email: 'missing@unity.com',
+          password: 'password123',
+        ),
+      ).thenThrow(AuthException.userNotFound());
+
+      final container = createContainer();
+      addTearDown(container.dispose);
+
+      final okEmail = await container.read(authStateProvider.notifier).login(
+            email: 'missing@unity.com',
+            password: 'password123',
+          );
+      expect(okEmail, isFalse);
+      expect(container.read(authStateProvider).errorCode, 'user-not-found');
+      expect(container.read(authStateProvider).errorMessage, contains('Wrong email'));
+
+      container.read(authStateProvider.notifier).clearError();
+      expect(container.read(authStateProvider).errorMessage, isNull);
+      expect(container.read(authStateProvider).errorCode, isNull);
+
+      when(
+        () => mockRepository.signInWithEmailAndPassword(
+          email: 'admin@unity.com',
+          password: 'wrongPassword',
+        ),
+      ).thenThrow(AuthException.wrongPassword());
+
+      final okPass = await container.read(authStateProvider.notifier).login(
+            email: 'admin@unity.com',
+            password: 'wrongPassword',
+          );
+      expect(okPass, isFalse);
+      expect(container.read(authStateProvider).errorCode, 'wrong-password');
+      expect(container.read(authStateProvider).errorMessage, contains('Wrong password'));
+    });
   });
 }
