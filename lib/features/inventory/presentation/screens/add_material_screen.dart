@@ -29,6 +29,7 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
   final _initialStockController = TextEditingController(text: '100');
 
   String _selectedCategory = 'RAW_MATERIAL';
+  String? _selectedSubCategory;
   String _selectedUnit = 'PCS';
   int _unitScale = 1;
   bool _isSubmitting = false;
@@ -45,6 +46,12 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
       _minStockController.text = existing.formattedMinimumStock;
       if (_categories.contains(existing.category)) {
         _selectedCategory = existing.category;
+      }
+      if (_selectedCategory == MaterialModel.categoryHardware) {
+        final sub = existing.effectiveSubCategory;
+        if (MaterialModel.hardwareSubCategories.contains(sub)) {
+          _selectedSubCategory = sub;
+        }
       }
       _selectedUnit = existing.unit.toUpperCase();
       _unitScale = existing.unitScale > 0 ? existing.unitScale : 1;
@@ -105,12 +112,17 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
         ? (initialStockVal * _unitScale).round()
         : initialStockVal.round();
 
+    final subCategory = _selectedCategory == MaterialModel.categoryHardware
+        ? (_selectedSubCategory ?? '')
+        : '';
+
     final existing = widget.existingMaterial;
     final material = (existing ?? MaterialModel(
       id: '',
       sku: _skuController.text.trim().toUpperCase(),
       name: _nameController.text.trim(),
       category: _selectedCategory,
+      subCategory: subCategory,
       unit: _selectedUnit,
       unitScale: _unitScale,
       minimumStock: minStockBaseUnits,
@@ -120,6 +132,7 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
       sku: _skuController.text.trim().toUpperCase(),
       name: _nameController.text.trim(),
       category: _selectedCategory,
+      subCategory: subCategory,
       unit: _selectedUnit,
       unitScale: _unitScale,
       minimumStock: minStockBaseUnits,
@@ -229,9 +242,37 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
                 ),
                 items: _categories.map((c) => DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis))).toList(),
                 onChanged: (val) {
-                  if (val != null) setState(() => _selectedCategory = val);
+                  if (val != null) {
+                    setState(() {
+                      _selectedCategory = val;
+                      if (val == MaterialModel.categoryHardware) {
+                        _selectedSubCategory ??= MaterialModel.hardwareSubCategories.first;
+                      } else {
+                        _selectedSubCategory = null;
+                      }
+                    });
+                  }
                 },
               ),
+              if (_selectedCategory == MaterialModel.categoryHardware) ...[
+                const SizedBox(height: 14),
+                DropdownButtonFormField<String>(
+                  initialValue: _selectedSubCategory,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Hardware Sub-Category *',
+                    prefixIcon: Icon(Icons.subdirectory_arrow_right_rounded),
+                  ),
+                  items: MaterialModel.hardwareSubCategories
+                      .map((s) => DropdownMenuItem(value: s, child: Text(s, overflow: TextOverflow.ellipsis)))
+                      .toList(),
+                  onChanged: (val) => setState(() => _selectedSubCategory = val),
+                  validator: (v) =>
+                      (_selectedCategory == MaterialModel.categoryHardware && (v == null || v.isEmpty))
+                          ? 'Sub-category is required'
+                          : null,
+                ),
+              ],
               const SizedBox(height: 14),
               DropdownButtonFormField<String>(
                 initialValue: _selectedUnit,

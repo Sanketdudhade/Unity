@@ -1582,6 +1582,34 @@ class ProductionRepository {
         });
   }
 
+  /// Returns the next sequential Jobwork PO number (starting from 1) for [poType].
+  Future<String> getNextJobworkPoNumber(
+    String orgId,
+    String poType, {
+    DateTime? date,
+  }) async {
+    final targetDate = date ?? DateTime.now();
+    try {
+      final snap = await firestore
+          .collection(FirestorePaths.jobworkPosCollection(orgId))
+          .where('poType', isEqualTo: poType)
+          .get();
+      final existing = snap.docs
+          .map((doc) => JobworkPoModel.fromMap(doc.data(), doc.id));
+      return JobworkPoModel.nextPoNumber(
+        existing: existing,
+        poType: poType,
+        date: targetDate,
+      );
+    } catch (_) {
+      return JobworkPoModel.nextPoNumber(
+        existing: const [],
+        poType: poType,
+        date: targetDate,
+      );
+    }
+  }
+
   /// Saves (creates or updates) an M/G Jobwork Purchase Order.
   Future<String> saveJobworkPo(String orgId, JobworkPoModel po) async {
     try {

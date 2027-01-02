@@ -234,5 +234,46 @@ void main() {
       expect(ex.code, equals('insufficient-stock'));
       expect(ex.toString(), contains('Insufficient inventory stock'));
     });
+
+    test('MaterialModel infers Hardware sub-category for legacy Dowel, Csk, and Allen Bolt items', () {
+      final dowel = MaterialModel.fromMap('hw_1', {
+        'sku': 'HW-DWL-10',
+        'name': 'Dowel Pin 10x40',
+        'category': 'HARDWARE',
+        'unit': 'PCS',
+      });
+      final csk = MaterialModel.fromMap('hw_2', {
+        'sku': 'HW-CSK-M6',
+        'name': 'CSK Screw M6x20',
+        'category': 'HARDWARE',
+        'unit': 'PCS',
+      });
+      final allen = MaterialModel.fromMap('hw_3', {
+        'sku': 'HW-BLT-M8',
+        'name': 'Allen Bolt M8x30',
+        'category': 'HARDWARE',
+        'unit': 'PCS',
+      });
+      final explicit = MaterialModel.fromMap('hw_4', {
+        'sku': 'HW-X1',
+        'name': 'Socket Head',
+        'category': 'HARDWARE',
+        'subCategory': 'Allen Bolt',
+        'unit': 'PCS',
+      });
+      final raw = MaterialModel.fromMap('rm_1', {
+        'sku': 'RM-DWL',
+        'name': 'Dowel Bar Steel',
+        'category': 'RAW_MATERIAL',
+        'unit': 'KG',
+      });
+
+      expect(dowel.effectiveSubCategory, equals('Dowel'));
+      expect(csk.effectiveSubCategory, equals('Csk'));
+      expect(allen.effectiveSubCategory, equals('Allen Bolt'));
+      expect(explicit.effectiveSubCategory, equals('Allen Bolt'));
+      expect(raw.effectiveSubCategory, equals(''));
+      expect(explicit.toMap()['subCategory'], equals('Allen Bolt'));
+    });
   });
 }

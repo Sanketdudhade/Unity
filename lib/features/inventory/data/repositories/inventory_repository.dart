@@ -135,6 +135,29 @@ class InventoryRepository {
     }
   }
 
+  /// Deletes a Material Master and its stock balance record while keeping the
+  /// immutable transaction ledger intact.
+  Future<void> deleteMaterial(
+    String orgId,
+    String materialId, {
+    String? balanceId,
+  }) async {
+    try {
+      final batch = firestore.batch();
+      batch.delete(
+        firestore.collection(FirestorePaths.materialsCollection(orgId)).doc(materialId),
+      );
+      batch.delete(
+        firestore
+            .collection(FirestorePaths.inventoryBalancesCollection(orgId))
+            .doc(balanceId ?? '${materialId}_MAIN'),
+      );
+      await batch.commit();
+    } on FirebaseException catch (e) {
+      throw DatabaseException('Failed to delete material: ${e.message}', code: e.code);
+    }
+  }
+
   /// Toggles active state of a material.
   Future<void> toggleMaterialActive(String orgId, String materialId, bool isActive) async {
     try {

@@ -210,33 +210,28 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
     _vendorId = '';
     _rates = MgRate.defaults;
     _selectedDate = DateTime.now();
-    final year = DateTime.now().year;
-    final nextYear = (year + 1) % 100;
+
+    _poNumberCtrl.text = JobworkPoModel.nextPoNumber(
+      existing: const [],
+      poType: _poType,
+      date: _selectedDate,
+    );
+    _suppliersRefCtrl.text = widget.order.orderNumber;
+    _otherRefCtrl.text = '';
+    _paymentTermsCtrl.text = 'PAYMENT = 90 DAYS';
+    _deliveryNoteCtrl.text = '';
+    _dispatchedThroughCtrl.text = '';
+    _cityPortLoadingCtrl.text = '';
+    _cityPortDischargeCtrl.text = '';
 
     if (isVmc) {
-      _poNumberCtrl.text = '011/$year-$nextYear';
-      _suppliersRefCtrl.text = '';
-      _otherRefCtrl.text = '';
-      _paymentTermsCtrl.text = 'PAYMENT = 90 DAYS';
-      _deliveryNoteCtrl.text = '';
-      _dispatchedThroughCtrl.text = '';
       _destinationCtrl.text = 'Pune';
-      _cityPortLoadingCtrl.text = '';
-      _cityPortDischargeCtrl.text = '';
       _vendorNameCtrl.text = 'S.S Engineering';
       _vendorAddressCtrl.text =
           'Gat No.50, Dehu-Alandi Road, Talwade, Pune Maharashtra 411062, India.';
       _vendorGstinCtrl.text = '27AJKPI1882P1ZJ';
     } else {
-      _poNumberCtrl.text = '345/$year-$nextYear';
-      _suppliersRefCtrl.text = 'UT-3077';
-      _otherRefCtrl.text = '';
-      _paymentTermsCtrl.text = 'PAYMENT = 90 DAYS';
-      _deliveryNoteCtrl.text = '';
-      _dispatchedThroughCtrl.text = '';
       _destinationCtrl.text = 'Waluj MIDC, Aurangabad';
-      _cityPortLoadingCtrl.text = '';
-      _cityPortDischargeCtrl.text = '';
       _vendorNameCtrl.text = 'SANKET ENGINEERING';
       _vendorAddressCtrl.text = 'Plot No B-15/2/41, Waluj MIDC, Aurangabad';
       _vendorGstinCtrl.text = '27BAFPK2942H1ZQ';
@@ -265,6 +260,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
     JobworkVendor? preferred;
     var address = existing?.companyAddress ?? '';
     var unavailable = false;
+    String? nextPoNumber;
     if (existing == null) {
       try {
         final profile = await ref.read(companyBillingConfigProvider.future);
@@ -280,6 +276,13 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
         // The vendor picker shows a retry action. Manual entry remains available.
       }
       if (!mounted || _isCreating) return;
+      final orgId = ref.read(authStateProvider).user?.organizationId ?? '';
+      if (orgId.isNotEmpty) {
+        nextPoNumber = await ref
+            .read(productionRepositoryProvider)
+            .getNextJobworkPoNumber(orgId, _poType, date: DateTime.now());
+        if (!mounted || _isCreating) return;
+      }
     }
     setState(() {
       _isCreating = true;
@@ -306,6 +309,7 @@ class _JobworkPoDialogState extends ConsumerState<JobworkPoDialog> {
         _items.addAll(existing.items);
       } else {
         _resetDefaults();
+        if (nextPoNumber != null) _poNumberCtrl.text = nextPoNumber;
         _items.clear();
         if (preferred != null) _useVendor(preferred);
       }

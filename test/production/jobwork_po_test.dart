@@ -242,5 +242,46 @@ void main() {
       expect(ssXml, contains('WEIGHT(kg)'));
       expect(ssXml, contains('Rate(Rs/kg)'));
     });
+
+    test('nextPoNumber starts from 1 and increments per poType and year', () {
+      JobworkPoModel po(String num, String type) => JobworkPoModel(
+            id: num,
+            poNumber: num,
+            orderId: 'WO-1',
+            orderNumber: '3190',
+            productName: 'PIERCING TOOL',
+            processId: 'proc_4',
+            poType: type,
+            date: DateTime(2027, 1, 2),
+            vendorName: 'SANKET ENGINEERING',
+            items: const [],
+            subTotal: 0,
+            cgstAmount: 0,
+            sgstAmount: 0,
+            grandTotal: 0,
+          );
+
+      final date = DateTime(2027, 1, 2);
+      expect(
+        JobworkPoModel.nextPoNumber(existing: const [], poType: 'M_G', date: date),
+        '1/2027-28',
+      );
+      expect(
+        JobworkPoModel.nextPoNumber(
+          existing: [po('1/2027-28', 'M_G'), po('2/2027-28', 'M_G'), po('9/2027-28', 'VMC')],
+          poType: 'M_G',
+          date: date,
+        ),
+        '3/2027-28',
+      );
+      expect(
+        JobworkPoModel.nextPoNumber(
+          existing: [po('5/2026-27', 'M_G'), po('abc/2027-28', 'M_G')],
+          poType: 'M_G',
+          date: date,
+        ),
+        '1/2027-28',
+      );
+    });
   });
 }

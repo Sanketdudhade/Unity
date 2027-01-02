@@ -190,7 +190,7 @@ service cloud.firestore {
           isNonNegativeInt(request.resource.data.get('currentQuantity', -1)) &&
           isNonNegativeInt(request.resource.data.get('allocatedQuantity', -1)) &&
           isNonNegativeInt(request.resource.data.get('availableQuantity', -1));
-        allow delete: if false;
+        allow delete: if isAdmin() && isOrgMember(organizationId);
       }
 
       // Authoritative immutable inventory ledger

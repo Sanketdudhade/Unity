@@ -231,6 +231,27 @@ class JobworkPoModel {
   bool get isMaterialOrder => poType == 'MAT';
   int get totalNos => items.fold(0, (acc, item) => acc + item.nos);
 
+  /// Computes the next sequential PO number (`1/YYYY-YY`, `2/YYYY-YY`, ...) for [poType].
+  static String nextPoNumber({
+    required Iterable<JobworkPoModel> existing,
+    required String poType,
+    required DateTime date,
+  }) {
+    final year = date.year;
+    final nextYear = (year + 1) % 100;
+    final fy = '$year-${nextYear.toString().padLeft(2, '0')}';
+    final pattern = RegExp('^(\\d+)/${RegExp.escape(fy)}\$');
+    var maxSeq = 0;
+    for (final po in existing) {
+      if (po.poType != poType) continue;
+      final match = pattern.firstMatch(po.poNumber.trim());
+      if (match == null) continue;
+      final seq = int.tryParse(match.group(1)!) ?? 0;
+      if (seq > maxSeq) maxSeq = seq;
+    }
+    return '${maxSeq + 1}/$fy';
+  }
+
   factory JobworkPoModel.fromMap(Map<String, dynamic> data, [String? id]) {
     DateTime? parseDate(dynamic val) {
       if (val is Timestamp) return val.toDate();

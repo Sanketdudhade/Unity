@@ -34,6 +34,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
   late TabController _tabController;
   final TextEditingController _searchController = TextEditingController();
   String _selectedCategory = 'ALL';
+  String _selectedHardwareSubCategory = 'ALL';
 
   final List<String> _categories = [
     'ALL',
@@ -202,6 +203,65 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
     );
   }
 
+  void _confirmDeleteMaterial(BuildContext context, StockBalanceModel balance) {
+    final messenger = ScaffoldMessenger.of(context);
+    final theme = Theme.of(context);
+    final tokens = context.adminTokens;
+    final orgId = ref.read(authStateProvider).user?.organizationId;
+    if (orgId == null || orgId.isEmpty) return;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: theme.colorScheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: theme.colorScheme.outline),
+        ),
+        title: const Text('Delete Material'),
+        content: Text(
+          'Are you sure you want to delete "${balance.materialName}" (${balance.materialSku})?\n\n'
+          'Past ledger transactions will remain preserved.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: tokens.danger,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              try {
+                await ref.read(inventoryRepositoryProvider).deleteMaterial(
+                      orgId,
+                      balance.materialId,
+                      balanceId: balance.id,
+                    );
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text('Deleted material ${balance.materialSku}.'),
+                    backgroundColor: tokens.success,
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              } catch (e) {
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text('Failed to delete material: $e'),
+                    backgroundColor: tokens.danger,
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              }
+            },
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _openEditMaterial(BuildContext context, StockBalanceModel balance, List<MaterialModel> materials) {
     MaterialModel? matched;
     for (final m in materials) {
@@ -330,13 +390,13 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                 ? TabBarView(
                     controller: _tabController,
                     children: [
-                      _buildMaterialsListTab(balancesAsync, materials, showLedgerButton: true),
+                      _buildMaterialsListTab(balancesAsync, materials, showLedgerButton: true, showDeleteButton: true),
                       _buildLedgerTab(),
                       const LowStockScreen(isEmbedded: true),
                       const ProductBomsTab(),
                     ],
                   )
-                : _buildMaterialsListTab(balancesAsync, materials, showLedgerButton: false),
+                : _buildMaterialsListTab(balancesAsync, materials, showLedgerButton: false, showDeleteButton: false),
           ),
         ],
       ),
@@ -347,6 +407,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
     AsyncValue<List<StockBalanceModel>> balancesAsync,
     List<MaterialModel> materials, {
     required bool showLedgerButton,
+    required bool showDeleteButton,
   }) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -415,7 +476,12 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                     return Padding(
                       padding: const EdgeInsets.only(right: 8.0),
                       child: InkWell(
-                        onTap: () => setState(() => _selectedCategory = cat),
+                        onTap: () => setState(() {
+                          _selectedCategory = cat;
+                          if (cat != MaterialModel.categoryHardware) {
+                            _selectedHardwareSubCategory = 'ALL';
+                          }
+                        }),
                         borderRadius: BorderRadius.circular(6),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -444,6 +510,46 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                   }).toList(),
                 ),
               ),
+              if (_selectedCategory == MaterialModel.categoryHardware) ...[
+                const SizedBox(height: 8),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: ['ALL', ...MaterialModel.hardwareSubCategories].map((sub) {
+                      final isSelected = _selectedHardwareSubCategory == sub;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8.0),
+                        child: InkWell(
+                          onTap: () => setState(() => _selectedHardwareSubCategory = sub),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? tokens.primarySoft
+                                  : (isDark ? const Color(0xFF0E1728) : const Color(0xFFF8FAFC)),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: isSelected ? theme.colorScheme.primary : theme.colorScheme.outline,
+                              ),
+                            ),
+                            child: Text(
+                              sub,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                color: isSelected
+                                    ? theme.colorScheme.primary
+                                    : (isDark ? const Color(0xFFA6B6CB) : const Color(0xFF475569)),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -459,13 +565,23 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
               ),
             ),
             data: (balances) {
+              final materialById = {for (final m in materials) m.id: m};
               final query = _searchController.text.toLowerCase().trim();
               final filtered = balances.where((b) {
+                final material = materialById[b.materialId];
+                final category = (material?.category ?? '').trim().toUpperCase();
+                final matchesCategory =
+                    _selectedCategory == 'ALL' || category == _selectedCategory;
+                final matchesSubCategory =
+                    _selectedCategory != MaterialModel.categoryHardware ||
+                    _selectedHardwareSubCategory == 'ALL' ||
+                    (material?.effectiveSubCategory.toLowerCase() ==
+                        _selectedHardwareSubCategory.toLowerCase());
                 final matchesQuery = query.isEmpty ||
                     b.materialName.toLowerCase().contains(query) ||
                     b.materialSku.toLowerCase().contains(query) ||
                     b.locationName.toLowerCase().contains(query);
-                return matchesQuery;
+                return matchesQuery && matchesCategory && matchesSubCategory;
               }).toList();
 
               if (filtered.isEmpty) {
@@ -495,6 +611,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                 itemBuilder: (context, index) {
                   final b = filtered[index];
                   final isLow = b.isLowStock;
+                  final subCategory = materialById[b.materialId]?.effectiveSubCategory ?? '';
 
                   return Container(
                     padding: const EdgeInsets.all(16),
@@ -530,6 +647,11 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                                 ),
                               ),
                             ),
+                            if (subCategory.isNotEmpty)
+                              StatusChip(
+                                label: subCategory,
+                                variant: StatusVariant.info,
+                              ),
                             if (isLow)
                               StatusChip(
                                 label: 'LOW STOCK',
@@ -654,6 +776,16 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                                 ),
                                 onPressed: () => _openEditMaterial(context, b, materials),
                               ),
+                              if (showDeleteButton)
+                                OutlinedButton.icon(
+                                  icon: Icon(Icons.delete_outline_rounded, size: 16, color: tokens.danger),
+                                  label: Text('Delete', style: TextStyle(color: tokens.danger)),
+                                  style: OutlinedButton.styleFrom(
+                                    side: BorderSide(color: tokens.danger.withValues(alpha: 0.6)),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                  ),
+                                  onPressed: () => _confirmDeleteMaterial(context, b),
+                                ),
                               OutlinedButton.icon(
                                 icon: const Icon(Icons.remove_circle_outline, size: 16),
                                 label: const Text('Issue'),
